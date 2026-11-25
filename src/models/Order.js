@@ -3,9 +3,9 @@ const { sequelize } = require('../config/db');
 
 const Order = sequelize.define('Order', {
   id: {
-    type: DataTypes.BIGINT,
+    type: DataTypes.STRING(50),
     primaryKey: true,
-    autoIncrement: true,
+    autoIncrement: false,
   },
   order_number: {
     type: DataTypes.STRING(50),
@@ -122,6 +122,14 @@ const Order = sequelize.define('Order', {
   },
   cancellation_reason: {
     type: DataTypes.STRING(255),
+    allowNull: true,
+  },
+  order_report: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  server_message: {
+    type: DataTypes.TEXT,
     allowNull: true,
   },
   confirmed_at: {

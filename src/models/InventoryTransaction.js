@@ -48,7 +48,7 @@ const InventoryTransaction = sequelize.define('InventoryTransaction', {
     defaultValue: 'manual',
   },
   reference_id: {
-    type: DataTypes.BIGINT,
+    type: DataTypes.STRING(50),
     allowNull: true,
   },
   notes: {

@@ -37,6 +37,8 @@ function AllProductsCatalogContent() {
   const initialSearch = searchParams?.get('search') || '';
   const initialCategory = searchParams?.get('category') || 'all';
   const initialBrand = searchParams?.get('brand') || 'all';
+  const initialOnSale = searchParams?.get('on_sale') === 'true' || searchParams?.get('on_sale_only') === 'true';
+  const initialSort = searchParams?.get('sort') || 'created_at_desc';
   const initialPage = Math.max(1, Number(searchParams?.get('page')) || 1);
 
   const [products, setProducts] = useState([]);
@@ -58,8 +60,8 @@ function AllProductsCatalogContent() {
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
   const [inStockOnly, setInStockOnly] = useState(false);
-  const [onSaleOnly, setOnSaleOnly] = useState(false);
-  const [sortBy, setSortBy] = useState('created_at_desc');
+  const [onSaleOnly, setOnSaleOnly] = useState(initialOnSale);
+  const [sortBy, setSortBy] = useState(initialSort);
   const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'list'
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
 

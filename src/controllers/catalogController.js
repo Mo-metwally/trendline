@@ -153,11 +153,73 @@ class CatalogController {
         whereClause.is_active = true;
       }
 
-      // Search across bilingual name, short desc, sku, barcode, and custom Base64 ID
+      // Search across bilingual name, short desc, sku, barcode, custom ID, plus Brand, Category & Tag names
       if (search && search.trim()) {
         const trimmed = search.trim();
         const query = `%${trimmed}%`;
-        whereClause[Op.or] = [
+
+        const [matchedBrands, matchedCats, matchedTags] = await Promise.all([
+          Brand.findAll({
+            where: {
+              [Op.or]: [
+                { name_ar: { [Op.iLike]: query } },
+                { name_en: { [Op.iLike]: query } },
+              ],
+            },
+            attributes: ['id'],
+            raw: true,
+          }),
+          Category.findAll({
+            where: {
+              [Op.or]: [
+                { name_ar: { [Op.iLike]: query } },
+                { name_en: { [Op.iLike]: query } },
+              ],
+            },
+            attributes: ['id'],
+            raw: true,
+          }),
+          Tag.findAll({
+            where: {
+              [Op.or]: [
+                { name_ar: { [Op.iLike]: query } },
+                { name_en: { [Op.iLike]: query } },
+              ],
+            },
+            attributes: ['id'],
+            raw: true,
+          }),
+        ]);
+
+        const matchedBrandIds = matchedBrands.map((b) => b.id);
+        const matchedCatIds = matchedCats.map((c) => c.id);
+        const matchedTagIds = matchedTags.map((t) => t.id);
+
+        const [catLinks, tagLinks] = await Promise.all([
+          matchedCatIds.length > 0
+            ? ProductCategory.findAll({
+                where: { category_id: { [Op.in]: matchedCatIds } },
+                attributes: ['product_id'],
+                raw: true,
+              })
+            : [],
+          matchedTagIds.length > 0
+            ? ProductTag.findAll({
+                where: { tag_id: { [Op.in]: matchedTagIds } },
+                attributes: ['product_id'],
+                raw: true,
+              })
+            : [],
+        ]);
+
+        const assocProdIds = [
+          ...new Set([
+            ...catLinks.map((r) => r.product_id),
+            ...tagLinks.map((r) => r.product_id),
+          ]),
+        ];
+
+        const orSearchClauses = [
           { id: trimmed },
           { name_ar: { [Op.iLike]: query } },
           { name_en: { [Op.iLike]: query } },
@@ -166,6 +228,15 @@ class CatalogController {
           { sku: { [Op.iLike]: query } },
           { barcode: { [Op.iLike]: query } },
         ];
+
+        if (matchedBrandIds.length > 0) {
+          orSearchClauses.push({ brand_id: { [Op.in]: matchedBrandIds } });
+        }
+        if (assocProdIds.length > 0) {
+          orSearchClauses.push({ id: { [Op.in]: assocProdIds } });
+        }
+
+        whereClause[Op.or] = orSearchClauses;
       }
 
       if (brand_id && brand_id !== 'all') whereClause.brand_id = brand_id;
@@ -1046,7 +1117,7 @@ class CatalogController {
   }
 
   /**
-   * Bulk Import Products & Images from Zip extraction
+   * Bulk Import Products, Numbered Media Folders (C1, C2..), Categories Hierarchy & Dynamic Specs
    * POST /api/v1/catalog/products/bulk-import-zip
    */
   static async bulkImportFromZip(req, res, next) {
@@ -1064,59 +1135,136 @@ class CatalogController {
       const imported = [];
       const errors = [];
 
+      const makeSafeSlug = (str, prefix = 'cat') => {
+        const base = String(str || '')
+          .toLowerCase()
+          .trim()
+          .replace(/[^a-z0-9\u0600-\u06FF]+/g, '-')
+          .replace(/^-+|-+$/g, '');
+        const rand = Math.random().toString(36).substring(2, 6);
+        return `${base || prefix}-${rand}`;
+      };
+
       for (let idx = 0; idx < products.length; idx++) {
         const item = products[idx];
         const t = await sequelize.transaction();
         try {
-          // 1. Basic validation
+          // 1. Validate Mandatory Bilingual Names & Price
           const nameAr = (item.name_ar || '').trim();
+          const nameEn = (item.name_en || '').trim() || nameAr;
           if (!nameAr) {
             await t.rollback();
-            errors.push({ index: idx, name: item.name_en || `صف ${idx + 1}`, error: 'اسم المنتج بالعربية مطلوب' });
+            errors.push({ index: idx, name: nameEn || `صف ${idx + 1}`, error: 'اسم المنتج بالعربية مطلوب' });
             continue;
           }
 
           const originalPrice = parseFloat(item.original_price);
           if (isNaN(originalPrice) || originalPrice <= 0) {
             await t.rollback();
-            errors.push({ index: idx, name: nameAr, error: 'السعر غير صالح' });
+            errors.push({ index: idx, name: nameAr, error: 'السعر الأساسي غير صالح' });
             continue;
           }
 
-          // 2. English name fallback
-          const nameEn = (item.name_en || '').trim() || nameAr;
+          // 2. Parent Category + Subcategories Hierarchy Resolution
+          const assignedCategoryIds = [];
+          const rawParentName = (item.parent_category || item.parent_category_name || item.category_name || '').trim();
+          const rawParentNameEn = (item.parent_category_en || rawParentName).trim();
+          let parentCat = null;
 
-          // 3. Category handling: find by id or findOrCreate by name
-          let categoryId = item.category_id;
-          if (!categoryId && item.category_name) {
-            const catName = item.category_name.trim();
-            let cat = await Category.findOne({
+          if (item.parent_category_id) {
+            parentCat = await Category.findByPk(item.parent_category_id, { transaction: t });
+          }
+
+          if (!parentCat && rawParentName) {
+            parentCat = await Category.findOne({
               where: {
+                parent_id: null,
                 [Op.or]: [
-                  { name_ar: catName },
-                  { name_en: { [Op.iLike]: catName } },
-                  { slug: { [Op.iLike]: catName.toLowerCase().replace(/[^a-z0-9]/g, '-') } },
+                  { id: rawParentName },
+                  { name_ar: rawParentName },
+                  { name_en: { [Op.iLike]: rawParentName } },
+                  { slug: { [Op.iLike]: rawParentName } },
                 ],
               },
               transaction: t,
             });
-            if (!cat) {
-              const catSlug = catName.toLowerCase().replace(/[^a-z0-9]/g, '-') + '-' + Math.random().toString(36).substring(2, 6);
-              cat = await Category.create({
-                id: 'cat_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 4),
-                name_ar: catName,
-                name_en: catName,
-                slug: catSlug,
-                is_active: true,
-              }, { transaction: t });
+
+            if (!parentCat) {
+              // Also check if any existing root matches loosely, otherwise create Root Category
+              parentCat = await Category.create(
+                {
+                  id: 'cat_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 5),
+                  parent_id: null,
+                  name_ar: rawParentName,
+                  name_en: rawParentNameEn || rawParentName,
+                  slug: makeSafeSlug(rawParentNameEn || rawParentName, 'root'),
+                  is_active: true,
+                },
+                { transaction: t }
+              );
             }
-            categoryId = cat.id;
           }
 
-          // 4. Brand handling: find by id or name if provided
+          if (parentCat) {
+            assignedCategoryIds.push(String(parentCat.id));
+          }
+
+          // Resolve Subcategories under Parent Category
+          const subNamesList = Array.isArray(item.subcategories)
+            ? item.subcategories
+            : Array.isArray(item.subcategory_names)
+            ? item.subcategory_names
+            : typeof item.subcategories === 'string' && item.subcategories.trim()
+            ? item.subcategories
+                .split(/[|،;,]+/)
+                .map((s) => s.trim())
+                .filter(Boolean)
+            : [];
+
+          const subNamesEnList = Array.isArray(item.subcategory_names_en) ? item.subcategory_names_en : [];
+
+          for (let sIdx = 0; sIdx < subNamesList.length; sIdx++) {
+            const subAr = String(subNamesList[sIdx] || '').trim();
+            if (!subAr) continue;
+            const subEn = String(subNamesEnList[sIdx] || subAr).trim();
+
+            let subCat = await Category.findOne({
+              where: {
+                ...(parentCat ? { parent_id: parentCat.id } : {}),
+                [Op.or]: [
+                  { id: subAr },
+                  { name_ar: subAr },
+                  { name_en: { [Op.iLike]: subAr } },
+                  { slug: { [Op.iLike]: subAr } },
+                ],
+              },
+              transaction: t,
+            });
+
+            if (!subCat) {
+              subCat = await Category.create(
+                {
+                  id: 'sub_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 5),
+                  parent_id: parentCat ? parentCat.id : null,
+                  name_ar: subAr,
+                  name_en: subEn || subAr,
+                  slug: makeSafeSlug(subEn || subAr, 'sub'),
+                  is_active: true,
+                },
+                { transaction: t }
+              );
+            }
+
+            if (subCat && !assignedCategoryIds.includes(String(subCat.id))) {
+              assignedCategoryIds.push(String(subCat.id));
+            }
+          }
+
+          // 3. Brand handling (Optional)
           let brandId = item.brand_id || null;
-          if (!brandId && item.brand_name) {
-            const bName = item.brand_name.trim();
+          if (!brandId && item.brand_name && String(item.brand_name).trim()) {
+            const bName = String(item.brand_name).trim();
+            const bNameEn = String(item.brand_name_en || bName).trim();
             let brand = await Brand.findOne({
               where: {
                 [Op.or]: [
@@ -1127,21 +1275,26 @@ class CatalogController {
               transaction: t,
             });
             if (!brand) {
-              const bSlug = bName.toLowerCase().replace(/[^a-z0-9]/g, '-') + '-' + Math.random().toString(36).substring(2, 6);
-              brand = await Brand.create({
-                name_ar: bName,
-                name_en: bName,
-                slug: bSlug,
-                is_active: true,
-              }, { transaction: t });
+              brand = await Brand.create(
+                {
+                  name_ar: bName,
+                  name_en: bNameEn,
+                  slug: makeSafeSlug(bNameEn, 'brand'),
+                  is_active: true,
+                },
+                { transaction: t }
+              );
             }
             brandId = brand.id;
           }
 
-          // 5. Slug uniqueness
+          // 4. Slug uniqueness
           let slug = (item.slug || '').trim();
           if (!slug) {
-            slug = nameEn.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+            slug = nameEn
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, '-')
+              .replace(/^-|-$/g, '');
             if (!slug) slug = 'prod-' + Date.now().toString(36);
           }
           const existingSlug = await Product.findOne({ where: { slug }, transaction: t });
@@ -1149,7 +1302,7 @@ class CatalogController {
             slug = `${slug}-${Date.now().toString(36).slice(-4)}-${Math.random().toString(36).substring(2, 5)}`;
           }
 
-          // 6. SKU uniqueness
+          // 5. Optional SKU (Auto-generated if omitted or duplicate)
           let sku = (item.sku || '').trim();
           if (sku) {
             const existingSku = await Product.findOne({ where: { sku }, transaction: t });
@@ -1160,7 +1313,7 @@ class CatalogController {
             sku = await generateProductSku({ Product }, 'ZIP', t);
           }
 
-          // 7. Barcode
+          // 6. Optional EAN-13 Barcode (Auto-generated if omitted or duplicate)
           let barcode = (item.barcode || '').trim();
           if (barcode) {
             const existingBarcode = await Product.findOne({ where: { barcode }, transaction: t });
@@ -1171,77 +1324,137 @@ class CatalogController {
             barcode = await generateProductBarcodeEAN13({ Product }, t);
           }
 
-          // 8. Generate Product ID
-          const productId = await generateProductId({ Product }, t);
+          // 7. Optional Product ID (Auto-generated if omitted or duplicate)
+          let productId = (item.id || '').trim();
+          if (productId) {
+            const existingId = await Product.findByPk(productId, { transaction: t });
+            if (existingId) {
+              productId = await generateProductId({ Product }, t);
+            }
+          } else {
+            productId = await generateProductId({ Product }, t);
+          }
 
-          const salePrice = item.sale_price ? parseFloat(item.sale_price) : null;
+          const salePrice =
+            item.sale_price !== undefined && item.sale_price !== null && item.sale_price !== '' && !isNaN(parseFloat(item.sale_price))
+              ? parseFloat(item.sale_price)
+              : null;
           let discountPercent = 0;
           if (salePrice && originalPrice > salePrice) {
             discountPercent = Math.round(((originalPrice - salePrice) / originalPrice) * 100);
           }
 
-          // 9. Create Product
-          const product = await Product.create({
-            id: productId,
-            brand_id: brandId,
-            name_ar: nameAr,
-            name_en: nameEn,
-            slug,
-            sku,
-            barcode,
-            cost_price: item.cost_price ? parseFloat(item.cost_price) : 0,
-            original_price: originalPrice,
-            sale_price: salePrice,
-            discount_percent: discountPercent,
-            stock_quantity: item.stock_quantity ? parseInt(item.stock_quantity, 10) : 0,
-            low_stock_threshold: item.low_stock_threshold ? parseInt(item.low_stock_threshold, 10) : 5,
-            short_desc_ar: item.short_desc_ar || null,
-            short_desc_en: item.short_desc_en || null,
-            description_ar: item.description_ar || null,
-            description_en: item.description_en || null,
-            is_active: item.is_active !== undefined ? !!item.is_active : true,
-            is_featured: !!item.is_featured,
-          }, { transaction: t });
-
-          // 10. Link Category
-          if (categoryId) {
-            await ProductCategory.create({
-              product_id: product.id,
-              category_id: categoryId,
-              is_primary: true,
-              is_auto_assigned: false,
-            }, { transaction: t });
+          // 8. Dynamic Bilingual Technical Specifications
+          let normalizedSpecs = null;
+          if (Array.isArray(item.specifications) && item.specifications.length > 0) {
+            normalizedSpecs = item.specifications
+              .map((sp) => ({
+                key_ar: String(sp.key_ar || sp.key || '').trim(),
+                key_en: String(sp.key_en || sp.key_ar || sp.key || '').trim(),
+                value_ar: String(sp.value_ar || sp.value || '').trim(),
+                value_en: String(sp.value_en || sp.value_ar || sp.value || '').trim(),
+                key: String(sp.key_ar || sp.key || '').trim(),
+                value: String(sp.value_ar || sp.value || '').trim(),
+              }))
+              .filter((sp) => sp.key_ar || sp.value_ar);
           }
 
-          // 11. Handle Images
-          const images = Array.isArray(item.images) ? item.images : [];
-          for (let imgIdx = 0; imgIdx < images.length; imgIdx++) {
-            const imgItem = images[imgIdx];
+          // 9. Video URLs (uploaded via formatFactory + /api/upload)
+          const cleanVideoUrls = Array.isArray(item.video_urls)
+            ? item.video_urls.filter((u) => typeof u === 'string' && u.trim())
+            : [];
+
+          // 10. Create Product
+          const product = await Product.create(
+            {
+              id: productId,
+              brand_id: brandId,
+              name_ar: nameAr,
+              name_en: nameEn,
+              slug,
+              sku,
+              barcode,
+              cost_price: item.cost_price ? parseFloat(item.cost_price) || 0 : 0,
+              original_price: originalPrice,
+              sale_price: salePrice,
+              discount_percent: discountPercent,
+              stock_quantity: item.stock_quantity !== undefined ? parseInt(item.stock_quantity, 10) || 0 : 0,
+              low_stock_threshold: item.low_stock_threshold ? parseInt(item.low_stock_threshold, 10) : 5,
+              short_desc_ar: item.short_desc_ar || null,
+              short_desc_en: item.short_desc_en || item.short_desc_ar || null,
+              description_ar: item.description_ar || null,
+              description_en: item.description_en || item.description_ar || null,
+              specifications: normalizedSpecs,
+              video_urls: cleanVideoUrls,
+              is_active: item.is_active !== undefined ? !!item.is_active : true,
+              is_featured: !!item.is_featured,
+            },
+            { transaction: t }
+          );
+
+          // 11. Link Assigned Categories (Parent + Subcategories)
+          const primaryCatId =
+            assignedCategoryIds.length > 1
+              ? assignedCategoryIds[1] // First subcategory as primary leaf
+              : assignedCategoryIds[0] || null;
+
+          for (const catId of assignedCategoryIds) {
+            await ProductCategory.findOrCreate({
+              where: { product_id: product.id, category_id: catId },
+              defaults: {
+                product_id: product.id,
+                category_id: catId,
+                is_primary: String(catId) === String(primaryCatId),
+                is_auto_assigned: false,
+              },
+              transaction: t,
+            });
+          }
+
+          if (primaryCatId) {
+            await AutoCategorizationService.copyCategoryTagsToProduct(product.id, primaryCatId, t);
+          }
+
+          // 12. Save Product Images (C1 = index 0 = Cover Image is_primary: true)
+          const directUrls = Array.isArray(item.image_urls) ? item.image_urls : [];
+          const legacyImages = Array.isArray(item.images) ? item.images : [];
+          const combinedImages = [
+            ...directUrls.map((u) => (typeof u === 'string' ? { image_url: u } : u)),
+            ...legacyImages,
+          ];
+
+          for (let imgIdx = 0; imgIdx < combinedImages.length; imgIdx++) {
+            const imgItem = combinedImages[imgIdx];
             let imageUrl = '';
 
-            // If base64 provided
-            if (imgItem.dataBase64) {
-              const cleanBase64 = imgItem.dataBase64.replace(/^data:image\/\w+;base64,/, '');
+            if (imgItem?.image_url) {
+              imageUrl = imgItem.image_url;
+            } else if (imgItem?.dataBase64) {
+              const cleanBase64 = imgItem.dataBase64.replace(/^data:image\/[\w+.-]+;base64,/, '');
               const buffer = Buffer.from(cleanBase64, 'base64');
               const ext = imgItem.extension || path.extname(imgItem.filename || '') || '.webp';
-              const cleanName = path.basename(imgItem.filename || 'img', ext).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 25);
+              const cleanName = path
+                .basename(imgItem.filename || `C${imgIdx + 1}`, ext)
+                .replace(/[^a-zA-Z0-9_-]/g, '_')
+                .slice(0, 25);
               const filename = `zip_${Date.now()}_${cleanName}_${imgIdx}${ext}`;
               const filePath = path.join(uploadsDir, filename);
               fs.writeFileSync(filePath, buffer);
               imageUrl = `/uploads/products/${filename}`;
-            } else if (imgItem.image_url) {
-              imageUrl = imgItem.image_url;
             }
 
             if (imageUrl) {
-              await ProductImage.create({
-                product_id: product.id,
-                image_url: imageUrl,
-                alt_text_ar: nameAr,
-                alt_text_en: nameEn,
-                is_primary: imgIdx === 0,
-                sort_order: imgIdx,
-              }, { transaction: t });
+              await ProductImage.create(
+                {
+                  product_id: product.id,
+                  image_url: imageUrl,
+                  alt_text_ar: nameAr,
+                  alt_text_en: nameEn,
+                  is_primary: imgIdx === 0,
+                  sort_order: imgIdx,
+                },
+                { transaction: t }
+              );
             }
           }
 
@@ -1285,7 +1498,7 @@ class CatalogController {
           model: Category,
           as: 'categories',
           through: { attributes: ['is_primary'] },
-          attributes: ['id', 'name_ar', 'name_en', 'slug'],
+          attributes: ['id', 'parent_id', 'name_ar', 'name_en', 'slug'],
         },
         {
           model: Brand,
@@ -2730,6 +2943,256 @@ class CatalogController {
         success: true,
         message: 'Review submitted and waiting for moderation approval',
         data: review,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // =================== LIVE STOREFRONT SEARCH SUGGESTIONS ===================
+
+  /**
+   * Instant Search Autocomplete Suggestions & Preliminary Results
+   * GET /api/v1/catalog/search-suggestions?q=...&limit=6
+   */
+  static async getSearchSuggestions(req, res, next) {
+    try {
+      const rawQ = String(req.query.q || req.query.search || '').trim();
+      const safeLimit = Math.max(1, Math.min(12, Number(req.query.limit) || 6));
+
+      const productInclude = [
+        { model: Brand, as: 'brand', attributes: ['id', 'name_ar', 'name_en', 'slug', 'logo_url'] },
+        {
+          model: ProductImage,
+          as: 'images',
+          attributes: ['id', 'image_url', 'alt_text_ar', 'alt_text_en', 'is_primary', 'sort_order'],
+        },
+        {
+          model: Category,
+          as: 'categories',
+          attributes: ['id', 'name_ar', 'name_en', 'slug', 'parent_id'],
+          through: { attributes: ['is_primary'] },
+        },
+      ];
+
+      const formatProductItem = (prodInstance) => {
+        const localized = res.localize ? res.localize(prodInstance) : prodInstance.toJSON();
+        if (Array.isArray(localized.images)) {
+          localized.images.sort((a, b) => {
+            if (a.is_primary && !b.is_primary) return -1;
+            if (!a.is_primary && b.is_primary) return 1;
+            return (a.sort_order || 0) - (b.sort_order || 0);
+          });
+        }
+        return localized;
+      };
+
+      // 1) Empty query -> Return curated quick suggestions, top categories, brands, and featured products
+      if (!rawQ) {
+        const [topCategories, topBrands, topTags, featuredProducts, totalActive] = await Promise.all([
+          Category.findAll({
+            where: { is_active: true, parent_id: null },
+            attributes: ['id', 'name_ar', 'name_en', 'slug'],
+            order: [['sort_order', 'ASC'], ['created_at', 'ASC']],
+            limit: 6,
+          }),
+          Brand.findAll({
+            where: { is_active: true },
+            attributes: ['id', 'name_ar', 'name_en', 'slug', 'logo_url'],
+            limit: 6,
+          }),
+          Tag.findAll({
+            attributes: ['id', 'name_ar', 'name_en', 'slug'],
+            limit: 8,
+          }),
+          Product.findAll({
+            where: { is_active: true },
+            include: productInclude,
+            order: [
+              ['is_featured', 'DESC'],
+              ['created_at', 'DESC'],
+            ],
+            limit: 4,
+          }),
+          Product.count({ where: { is_active: true } }),
+        ]);
+
+        const quickKeywords = [];
+        const seenKw = new Set();
+        const pushKw = (ar, en, type = 'keyword') => {
+          const key = (ar || en || '').toLowerCase().trim();
+          if (!key || seenKw.has(key) || quickKeywords.length >= 6) return;
+          seenKw.add(key);
+          quickKeywords.push({ text_ar: ar || en, text_en: en || ar, type });
+        };
+
+        topTags.forEach((t) => pushKw(t.name_ar, t.name_en, 'tag'));
+        topCategories.forEach((c) => pushKw(c.name_ar, c.name_en, 'category'));
+        topBrands.forEach((b) => pushKw(b.name_ar, b.name_en, 'brand'));
+
+        return res.status(200).json({
+          success: true,
+          query: '',
+          total_products: totalActive,
+          suggestions: quickKeywords,
+          categories: topCategories.map((c) => (res.localize ? res.localize(c) : c)),
+          brands: topBrands.map((b) => (res.localize ? res.localize(b) : b)),
+          products: featuredProducts.map(formatProductItem),
+        });
+      }
+
+      // 2) Live Search Query -> Match categories, brands, tags, and preliminary products
+      const likePattern = `%${rawQ}%`;
+
+      const [matchedCategories, matchedBrands, matchedTags] = await Promise.all([
+        Category.findAll({
+          where: {
+            is_active: true,
+            [Op.or]: [
+              { name_ar: { [Op.iLike]: likePattern } },
+              { name_en: { [Op.iLike]: likePattern } },
+              { slug: { [Op.iLike]: likePattern } },
+            ],
+          },
+          include: [{ model: Category, as: 'subcategories', attributes: ['id'] }],
+          attributes: ['id', 'name_ar', 'name_en', 'slug', 'parent_id'],
+          limit: 4,
+        }),
+        Brand.findAll({
+          where: {
+            is_active: true,
+            [Op.or]: [
+              { name_ar: { [Op.iLike]: likePattern } },
+              { name_en: { [Op.iLike]: likePattern } },
+            ],
+          },
+          attributes: ['id', 'name_ar', 'name_en', 'slug', 'logo_url'],
+          limit: 4,
+        }),
+        Tag.findAll({
+          where: {
+            [Op.or]: [
+              { name_ar: { [Op.iLike]: likePattern } },
+              { name_en: { [Op.iLike]: likePattern } },
+            ],
+          },
+          attributes: ['id', 'name_ar', 'name_en', 'slug'],
+          limit: 5,
+        }),
+      ]);
+
+      const expandedCatIds = [];
+      matchedCategories.forEach((cat) => {
+        expandedCatIds.push(cat.id);
+        if (Array.isArray(cat.subcategories)) {
+          cat.subcategories.forEach((sub) => expandedCatIds.push(sub.id));
+        }
+      });
+      const matchedBrandIds = matchedBrands.map((b) => b.id);
+      const matchedTagIds = matchedTags.map((t) => t.id);
+
+      const [catProdLinks, tagProdLinks] = await Promise.all([
+        expandedCatIds.length > 0
+          ? ProductCategory.findAll({
+              where: { category_id: { [Op.in]: expandedCatIds } },
+              attributes: ['product_id'],
+              raw: true,
+            })
+          : [],
+        matchedTagIds.length > 0
+          ? ProductTag.findAll({
+              where: { tag_id: { [Op.in]: matchedTagIds } },
+              attributes: ['product_id'],
+              raw: true,
+            })
+          : [],
+      ]);
+
+      const assocProdIds = [
+        ...new Set([
+          ...catProdLinks.map((r) => r.product_id),
+          ...tagProdLinks.map((r) => r.product_id),
+        ]),
+      ];
+
+      const orClauses = [
+        { id: rawQ },
+        { name_ar: { [Op.iLike]: likePattern } },
+        { name_en: { [Op.iLike]: likePattern } },
+        { short_desc_ar: { [Op.iLike]: likePattern } },
+        { short_desc_en: { [Op.iLike]: likePattern } },
+        { sku: { [Op.iLike]: likePattern } },
+        { barcode: { [Op.iLike]: likePattern } },
+      ];
+
+      if (matchedBrandIds.length > 0) {
+        orClauses.push({ brand_id: { [Op.in]: matchedBrandIds } });
+      }
+      if (assocProdIds.length > 0) {
+        orClauses.push({ id: { [Op.in]: assocProdIds } });
+      }
+
+      const { count, rows } = await Product.findAndCountAll({
+        where: {
+          is_active: true,
+          [Op.or]: orClauses,
+        },
+        include: productInclude,
+        order: [
+          ['is_featured', 'DESC'],
+          ['created_at', 'DESC'],
+        ],
+        limit: safeLimit,
+        distinct: true,
+      });
+
+      const formattedProducts = rows.map(formatProductItem);
+
+      // Build smart autocomplete keyword phrases from tags, categories, brands & product titles
+      const suggestions = [];
+      const seen = new Set();
+      const addSuggestion = (textAr, textEn, type, meta = {}) => {
+        const key = String(textAr || textEn || '').toLowerCase().trim();
+        if (!key || seen.has(key) || suggestions.length >= 6) return;
+        seen.add(key);
+        suggestions.push({
+          text_ar: textAr || textEn,
+          text_en: textEn || textAr,
+          type,
+          ...meta,
+        });
+      };
+
+      matchedTags.forEach((t) => addSuggestion(t.name_ar, t.name_en, 'tag'));
+      matchedCategories.forEach((c) =>
+        addSuggestion(c.name_ar, c.name_en, 'category', { id: c.id, slug: c.slug })
+      );
+      matchedBrands.forEach((b) =>
+        addSuggestion(b.name_ar, b.name_en, 'brand', { id: b.id, slug: b.slug })
+      );
+      formattedProducts.slice(0, 4).forEach((p) =>
+        addSuggestion(p.name_ar, p.name_en, 'product_term', { id: p.id, slug: p.slug })
+      );
+
+      return res.status(200).json({
+        success: true,
+        query: rawQ,
+        total_products: count,
+        suggestions,
+        categories: matchedCategories.map((c) => ({
+          id: c.id,
+          name_ar: c.name_ar,
+          name_en: c.name_en,
+          slug: c.slug,
+        })),
+        brands: matchedBrands.map((b) => ({
+          id: b.id,
+          name_ar: b.name_ar,
+          name_en: b.name_en,
+          slug: b.slug,
+          logo_url: b.logo_url,
+        })),
+        products: formattedProducts,
       });
     } catch (error) {
       next(error);

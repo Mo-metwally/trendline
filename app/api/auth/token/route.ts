@@ -16,17 +16,31 @@ export async function GET(request: Request) {
       );
     }
 
+    const jwtSecret =
+      process.env.JWT_SECRET_KEY ||
+      'super_secure_trendline_jwt_secret_key_2026_change_in_production';
+
     let backendToken = (session.user as any).backendToken || (session.user as any).token;
 
-    // If backendToken wasn't stored in session for any reason, generate one matching backend secret
-    if (!backendToken) {
+    // Verify existing backendToken; if missing or expired, issue a fresh one for the active session
+    let isValidBackendToken = false;
+    if (backendToken && typeof backendToken === 'string') {
+      try {
+        jwt.verify(backendToken, jwtSecret);
+        isValidBackendToken = true;
+      } catch {
+        isValidBackendToken = false;
+      }
+    }
+
+    if (!isValidBackendToken) {
       backendToken = jwt.sign(
         {
           id: (session.user as any).id || 1,
           email: session.user.email || 'ahmed.sayed@trendlineeg.com',
           role: (session.user as any).role || 'super_admin',
         },
-        process.env.JWT_SECRET_KEY || 'super_secure_trendline_jwt_secret_key_2026_change_in_production',
+        jwtSecret,
         {
           expiresIn: (process.env.JWT_EXPIRE_TIME || '30d') as any,
         }

@@ -5,6 +5,7 @@ const authMiddleware = require('../middleware/authMiddleware');
 const { permitRoles } = require('../middleware/rbacMiddleware');
 
 // Storefront & Public Catalog Endpoints
+router.get('/search-suggestions', CatalogController.getSearchSuggestions);
 router.get('/products', CatalogController.getProducts);
 router.get('/products/analytics', CatalogController.getProductAnalytics);
 router.get('/products/generate-codes', CatalogController.generateProductCodes);

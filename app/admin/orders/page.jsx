@@ -17,23 +17,27 @@ import {
   FaRotateLeft,
   FaBan,
   FaCalendarDays,
-  FaFilter,
   FaArrowUpRightFromSquare,
-  FaPhone,
   FaWhatsapp,
-  FaLocationDot,
   FaLandmark,
   FaCreditCard,
-  FaMoneyBillWave,
-  FaWallet,
   FaXmark,
   FaBoxOpen,
   FaClockRotateLeft,
-  FaPrint,
   FaUser,
+  FaEnvelope,
+  FaPause,
+  FaPaperPlane,
 } from 'react-icons/fa6';
 import { getApiHost } from '@/src/utils/apiConfig';
 import './Orders.scss';
+
+const STATUS_TRANSITION_LABELS = {
+  confirmed: { ar: 'معلق / قيد المراجعة والتأكيد', en: 'On Hold / Confirmed', color: '#d97706' },
+  processing: { ar: 'قيد التنفيذ والتجهيز', en: 'Processing & Packing', color: '#4f46e5' },
+  shipped: { ar: 'تم الشحن مع المندوب', en: 'Shipped with Courier', color: '#0284c7' },
+  delivered: { ar: 'تم التسليم بنجاح', en: 'Delivered Successfully', color: '#059669' },
+};
 
 function OrdersPageContent() {
   const toast = useToast();
@@ -49,11 +53,11 @@ function OrdersPageContent() {
   // Filters State
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [timeFilter, setTimeFilter] = useState('all'); // 'all', 'today', '7days', '30days', 'month', 'custom'
+  const [timeFilter, setTimeFilter] = useState('all');
   const [customDateFrom, setCustomDateFrom] = useState('');
   const [customDateTo, setCustomDateTo] = useState('');
 
-  // Status Counts Badges (Matching Screenshot)
+  // Status Counts Badges
   const [statusCounts, setStatusCounts] = useState({
     all: 0,
     new: 0,
@@ -77,6 +81,14 @@ function OrdersPageContent() {
   const [commentText, setCommentText] = useState('');
   const [commentSubmitting, setCommentSubmitting] = useState(false);
 
+  // Shipping & Status Transition Popup Modal State
+  const [transitionModal, setTransitionModal] = useState(null); // { order, targetStatus }
+  const [shippingFeeInput, setShippingFeeInput] = useState('');
+  const [customerEmailInput, setCustomerEmailInput] = useState('');
+  const [courierNameInput, setCourierNameInput] = useState('');
+  const [waybillInput, setWaybillInput] = useState('');
+  const [customerNoteInput, setCustomerNoteInput] = useState('');
+
   // Quick Action Submitting
   const [statusUpdatingId, setStatusUpdatingId] = useState(null);
 
@@ -90,6 +102,18 @@ function OrdersPageContent() {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  const getAuthHeaders = async (withJson = false) => {
+    const headers = withJson ? { 'Content-Type': 'application/json' } : {};
+    try {
+      const tokenRes = await fetch('/api/auth/token');
+      if (tokenRes.ok) {
+        const { token } = await tokenRes.json();
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+      }
+    } catch (e) {}
+    return headers;
+  };
 
   // Fetch Orders from API
   const fetchOrders = async () => {
@@ -113,16 +137,7 @@ function OrdersPageContent() {
       }
       params.append('limit', '50');
 
-      // Fetch with auth token if available
-      let headers = {};
-      try {
-        const tokenRes = await fetch('/api/auth/token');
-        if (tokenRes.ok) {
-          const { token } = await tokenRes.json();
-          if (token) headers['Authorization'] = `Bearer ${token}`;
-        }
-      } catch (e) {}
-
+      const headers = await getAuthHeaders(false);
       const res = await fetch(`${apiHost}/api/v1/orders?${params.toString()}`, {
         headers,
         cache: 'no-store',
@@ -152,42 +167,61 @@ function OrdersPageContent() {
     fetchOrders();
   }, [statusFilter, timeFilter, customDateFrom, customDateTo]);
 
-  // Handle Search submit
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     fetchOrders();
   };
 
-  // Status transition handler
-  const handleTransitionStatus = async (orderId, targetStatus) => {
+  // Open Shipping Fee Popup when moving to confirmed, processing, shipped, or delivered
+  const initiateStatusTransition = (ord, targetStatus) => {
     setOpenDropdownId(null);
+    if (['confirmed', 'processing', 'shipped', 'delivered'].includes(targetStatus)) {
+      const existingFee =
+        ord.order_status !== 'new' && Number(ord.shipping_fee || 0) > 0
+          ? String(Number(ord.shipping_fee))
+          : '';
+      setShippingFeeInput(existingFee);
+      setCustomerEmailInput(ord.customer_email || '');
+      setCourierNameInput(ord.courier_name || '');
+      setWaybillInput(ord.tracking_waybill || '');
+      setCustomerNoteInput('');
+      setTransitionModal({ order: ord, targetStatus });
+      return;
+    }
+
+    if (targetStatus === 'cancelled') {
+      if (
+        !window.confirm(
+          isRtl
+            ? 'هل أنت متأكد من إلغاء هذا الطلب وتحرير المنتجات المحجوزة للمخزون؟'
+            : 'Are you sure you want to cancel this order?'
+        )
+      ) {
+        return;
+      }
+    }
+
+    executeStatusTransition(ord.id, targetStatus, {});
+  };
+
+  const executeStatusTransition = async (orderId, targetStatus, extraBody = {}) => {
     setStatusUpdatingId(orderId);
     try {
       const apiHost = getApiHost();
-      let headers = { 'Content-Type': 'application/json' };
-      try {
-        const tokenRes = await fetch('/api/auth/token');
-        if (tokenRes.ok) {
-          const { token } = await tokenRes.json();
-          if (token) headers['Authorization'] = `Bearer ${token}`;
-        }
-      } catch (e) {}
+      const headers = await getAuthHeaders(true);
 
-      const res = await fetch(`${apiHost}/api/v1/orders/${orderId}/status`, {
+      const res = await fetch(`${apiHost}/api/v1/orders/${encodeURIComponent(orderId)}/status`, {
         method: 'PATCH',
         headers,
-        body: JSON.stringify({ status: targetStatus }),
+        body: JSON.stringify({ status: targetStatus, ...extraBody }),
       });
 
       const json = await res.json();
       if (res.ok && json.success) {
         toast?.success?.(json.message || (isRtl ? 'تم تحديث حالة الطلب بنجاح' : 'Order status updated'));
-        // Refresh local orders list
-        setOrders((prev) =>
-          prev.map((ord) => (ord.id === orderId ? { ...ord, order_status: targetStatus } : ord))
-        );
-        if (drawerOrder && drawerOrder.id === orderId) {
-          setDrawerOrder({ ...drawerOrder, order_status: targetStatus });
+        setTransitionModal(null);
+        if (drawerOrder && drawerOrder.id === orderId && json.data) {
+          setDrawerOrder(json.data);
         }
         fetchOrders();
       } else {
@@ -201,6 +235,36 @@ function OrdersPageContent() {
     }
   };
 
+  const handleConfirmTransitionModal = (e) => {
+    e.preventDefault();
+    if (!transitionModal) return;
+
+    if (shippingFeeInput === '' || isNaN(Number(shippingFeeInput)) || Number(shippingFeeInput) < 0) {
+      toast?.error?.(
+        isRtl
+          ? 'يرجى إدخال قيمة مصاريف الشحن (يمكنك إدخال 0 في حال الشحن المجاني)'
+          : 'Please enter a valid shipping fee'
+      );
+      return;
+    }
+
+    if (
+      customerEmailInput.trim() &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmailInput.trim())
+    ) {
+      toast?.error?.(isRtl ? 'يرجى إدخال بريد إلكتروني صحيح للعميل' : 'Invalid customer email');
+      return;
+    }
+
+    executeStatusTransition(transitionModal.order.id, transitionModal.targetStatus, {
+      shipping_fee: Number(shippingFeeInput),
+      customer_email: customerEmailInput.trim() || undefined,
+      courier_name: courierNameInput.trim() || undefined,
+      tracking_waybill: waybillInput.trim() || undefined,
+      customer_note: customerNoteInput.trim() || undefined,
+    });
+  };
+
   // Add Comment Handler
   const handleAddComment = async (e) => {
     e.preventDefault();
@@ -209,16 +273,9 @@ function OrdersPageContent() {
     setCommentSubmitting(true);
     try {
       const apiHost = getApiHost();
-      let headers = { 'Content-Type': 'application/json' };
-      try {
-        const tokenRes = await fetch('/api/auth/token');
-        if (tokenRes.ok) {
-          const { token } = await tokenRes.json();
-          if (token) headers['Authorization'] = `Bearer ${token}`;
-        }
-      } catch (e) {}
+      const headers = await getAuthHeaders(true);
 
-      const res = await fetch(`${apiHost}/api/v1/orders/${commentModalOrder.id}/comment`, {
+      const res = await fetch(`${apiHost}/api/v1/orders/${encodeURIComponent(commentModalOrder.id)}/comment`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ comment: commentText.trim() }),
@@ -241,13 +298,12 @@ function OrdersPageContent() {
     }
   };
 
-  // Status Badge Label & Class
   const getStatusBadgeInfo = (status) => {
     switch (status) {
       case 'new':
         return { label: isRtl ? 'طلب جديد' : 'New Order', class: 'badge-new' };
       case 'confirmed':
-        return { label: isRtl ? 'معلق / مؤكد' : 'Confirmed', class: 'badge-pending' };
+        return { label: isRtl ? 'معلق / مؤكد' : 'On Hold', class: 'badge-pending' };
       case 'processing':
         return { label: isRtl ? 'قيد التنفيذ' : 'Processing', class: 'badge-processing' };
       case 'shipped':
@@ -265,15 +321,20 @@ function OrdersPageContent() {
     }
   };
 
+  const modalSubtotal = Number(transitionModal?.order?.subtotal || 0);
+  const modalDiscount = Number(transitionModal?.order?.discount_amount || 0);
+  const modalShipParsed = shippingFeeInput !== '' && !isNaN(Number(shippingFeeInput)) ? Math.max(0, Number(shippingFeeInput)) : 0;
+  const modalFinalTotal = Math.max(0, modalSubtotal - modalDiscount + modalShipParsed);
+
   return (
-    <div className={`admin-page-container ${isRtl ? 'dir-rtl' : 'dir-ltr'}`}>
+    <div className={`admin-page-container ${isRtl ? 'dir-rtl' : 'dir-ltr'}`} dir={isRtl ? 'rtl' : 'ltr'}>
       <AdminSidebar
         isCollapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
         lang={lang}
       />
 
-      <div className={`admin-main-wrapper ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
+      <div className={`admin-main-wrapper ${sidebarCollapsed ? 'sidebar-collapsed collapsed' : ''}`}>
         <AdminHeader
           lang={lang}
           onToggleLanguage={() => setLang(lang === 'ar' ? 'en' : 'ar')}
@@ -283,7 +344,7 @@ function OrdersPageContent() {
         />
 
         <main className="admin-orders-content">
-          {/* ================= Top Search Bar (Matches Screenshot) ================= */}
+          {/* ================= Top Search Bar ================= */}
           <div className="orders-top-search-card">
             <div className="search-title-row">
               <span className="search-title-label">
@@ -309,7 +370,7 @@ function OrdersPageContent() {
             </form>
           </div>
 
-          {/* ================= Time Filter Row (فيلتر زمني) ================= */}
+          {/* ================= Time Filter Row ================= */}
           <div className="orders-time-filter-strip">
             <div className="filter-lead">
               <FaCalendarDays className="calendar-icon" />
@@ -317,41 +378,22 @@ function OrdersPageContent() {
             </div>
 
             <div className="time-pills-list">
-              <button
-                type="button"
-                className={`time-pill ${timeFilter === 'all' ? 'active' : ''}`}
-                onClick={() => setTimeFilter('all')}
-              >
-                {isRtl ? 'كل الأوقات' : 'All Time'}
-              </button>
-              <button
-                type="button"
-                className={`time-pill ${timeFilter === 'today' ? 'active' : ''}`}
-                onClick={() => setTimeFilter('today')}
-              >
-                {isRtl ? 'اليوم' : 'Today'}
-              </button>
-              <button
-                type="button"
-                className={`time-pill ${timeFilter === '7days' ? 'active' : ''}`}
-                onClick={() => setTimeFilter('7days')}
-              >
-                {isRtl ? 'آخر 7 أيام' : 'Last 7 Days'}
-              </button>
-              <button
-                type="button"
-                className={`time-pill ${timeFilter === 'month' ? 'active' : ''}`}
-                onClick={() => setTimeFilter('month')}
-              >
-                {isRtl ? 'هذا الشهر' : 'This Month'}
-              </button>
-              <button
-                type="button"
-                className={`time-pill ${timeFilter === 'custom' ? 'active' : ''}`}
-                onClick={() => setTimeFilter('custom')}
-              >
-                {isRtl ? 'مخصص من - إلى' : 'Custom Range'}
-              </button>
+              {[
+                { id: 'all', ar: 'كل الأوقات', en: 'All Time' },
+                { id: 'today', ar: 'اليوم', en: 'Today' },
+                { id: '7days', ar: 'آخر 7 أيام', en: 'Last 7 Days' },
+                { id: 'month', ar: 'هذا الشهر', en: 'This Month' },
+                { id: 'custom', ar: 'مخصص من - إلى', en: 'Custom Range' },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={`time-pill ${timeFilter === t.id ? 'active' : ''}`}
+                  onClick={() => setTimeFilter(t.id)}
+                >
+                  {isRtl ? t.ar : t.en}
+                </button>
+              ))}
             </div>
 
             {timeFilter === 'custom' && (
@@ -360,103 +402,42 @@ function OrdersPageContent() {
                   type="date"
                   value={customDateFrom}
                   onChange={(e) => setCustomDateFrom(e.target.value)}
-                  placeholder="من"
                 />
                 <span>-</span>
                 <input
                   type="date"
                   value={customDateTo}
                   onChange={(e) => setCustomDateTo(e.target.value)}
-                  placeholder="إلى"
                 />
               </div>
             )}
           </div>
 
-          {/* ================= Status Tabs (Matches Screenshot) ================= */}
+          {/* ================= Status Tabs ================= */}
           <div className="orders-status-tabs-row">
-            {/* الكل */}
-            <button
-              type="button"
-              className={`status-tab-btn ${statusFilter === 'all' ? 'active' : ''}`}
-              onClick={() => setStatusFilter('all')}
-            >
-              <span className="tab-count-pill">{statusCounts.all}</span>
-              <span className="tab-name">{isRtl ? 'الكل' : 'All'}</span>
-            </button>
-
-            {/* طلب جديد */}
-            <button
-              type="button"
-              className={`status-tab-btn ${statusFilter === 'new' ? 'active' : ''}`}
-              onClick={() => setStatusFilter('new')}
-            >
-              <span className="tab-count-pill">{statusCounts.new}</span>
-              <span className="tab-name">{isRtl ? 'طلب جديد' : 'New Order'}</span>
-            </button>
-
-            {/* معلق */}
-            <button
-              type="button"
-              className={`status-tab-btn ${statusFilter === 'pending' ? 'active' : ''}`}
-              onClick={() => setStatusFilter('pending')}
-            >
-              <span className="tab-count-pill">{statusCounts.pending}</span>
-              <span className="tab-name">{isRtl ? 'معلق' : 'Pending'}</span>
-            </button>
-
-            {/* قيد التنفيذ */}
-            <button
-              type="button"
-              className={`status-tab-btn ${statusFilter === 'processing' ? 'active' : ''}`}
-              onClick={() => setStatusFilter('processing')}
-            >
-              <span className="tab-count-pill">{statusCounts.processing}</span>
-              <span className="tab-name">{isRtl ? 'قيد التنفيذ' : 'Processing'}</span>
-            </button>
-
-            {/* تم الشحن */}
-            <button
-              type="button"
-              className={`status-tab-btn ${statusFilter === 'shipped' ? 'active' : ''}`}
-              onClick={() => setStatusFilter('shipped')}
-            >
-              <span className="tab-count-pill">{statusCounts.shipped}</span>
-              <span className="tab-name">{isRtl ? 'تم الشحن' : 'Shipped'}</span>
-            </button>
-
-            {/* تم التسليم */}
-            <button
-              type="button"
-              className={`status-tab-btn ${statusFilter === 'delivered' ? 'active' : ''}`}
-              onClick={() => setStatusFilter('delivered')}
-            >
-              <span className="tab-count-pill">{statusCounts.delivered}</span>
-              <span className="tab-name">{isRtl ? 'تم التسليم' : 'Delivered'}</span>
-            </button>
-
-            {/* تم الإرجاع */}
-            <button
-              type="button"
-              className={`status-tab-btn ${statusFilter === 'returned' ? 'active' : ''}`}
-              onClick={() => setStatusFilter('returned')}
-            >
-              <span className="tab-count-pill">{statusCounts.returned}</span>
-              <span className="tab-name">{isRtl ? 'تم الإرجاع' : 'Returned'}</span>
-            </button>
-
-            {/* تم الإلغاء */}
-            <button
-              type="button"
-              className={`status-tab-btn ${statusFilter === 'cancelled' ? 'active' : ''}`}
-              onClick={() => setStatusFilter('cancelled')}
-            >
-              <span className="tab-count-pill">{statusCounts.cancelled}</span>
-              <span className="tab-name">{isRtl ? 'تم الإلغاء' : 'Cancelled'}</span>
-            </button>
+            {[
+              { id: 'all', count: statusCounts.all, ar: 'الكل', en: 'All' },
+              { id: 'new', count: statusCounts.new, ar: 'طلب جديد', en: 'New Order' },
+              { id: 'pending', count: statusCounts.pending, ar: 'معلق', en: 'On Hold' },
+              { id: 'processing', count: statusCounts.processing, ar: 'قيد التنفيذ', en: 'Processing' },
+              { id: 'shipped', count: statusCounts.shipped, ar: 'تم الشحن', en: 'Shipped' },
+              { id: 'delivered', count: statusCounts.delivered, ar: 'تم التسليم', en: 'Delivered' },
+              { id: 'returned', count: statusCounts.returned, ar: 'تم الإرجاع', en: 'Returned' },
+              { id: 'cancelled', count: statusCounts.cancelled, ar: 'تم الإلغاء', en: 'Cancelled' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className={`status-tab-btn ${statusFilter === tab.id ? 'active' : ''}`}
+                onClick={() => setStatusFilter(tab.id)}
+              >
+                <span className="tab-count-pill">{tab.count}</span>
+                <span className="tab-name">{isRtl ? tab.ar : tab.en}</span>
+              </button>
+            ))}
           </div>
 
-          {/* ================= Orders Table (Matches Screenshot) ================= */}
+          {/* ================= Orders Table ================= */}
           <div className="orders-table-wrapper-card">
             {loading ? (
               <div className="table-loading-stage">
@@ -490,13 +471,19 @@ function OrdersPageContent() {
                       const badge = getStatusBadgeInfo(ord.order_status);
                       const rawDate = ord.updated_at || ord.updatedAt || ord.created_at || ord.createdAt;
                       const updatedDate = rawDate ? new Date(rawDate) : null;
-                      const dateFormatted = updatedDate && !isNaN(updatedDate.getTime())
-                        ? `${updatedDate.getFullYear()}/${String(updatedDate.getMonth() + 1).padStart(2, '0')}/${String(updatedDate.getDate()).padStart(2, '0')}`
-                        : '-';
+                      const dateFormatted =
+                        updatedDate && !isNaN(updatedDate.getTime())
+                          ? `${updatedDate.getFullYear()}/${String(updatedDate.getMonth() + 1).padStart(2, '0')}/${String(updatedDate.getDate()).padStart(2, '0')}`
+                          : '-';
+
+                      const isNewNoShipping = ord.order_status === 'new' || Number(ord.shipping_fee || 0) <= 0;
+                      const effectiveRowTotal =
+                        ord.order_status === 'new'
+                          ? Math.max(0, Number(ord.subtotal || ord.total_amount || 0) - Number(ord.discount_amount || 0))
+                          : Number(ord.total_amount || 0);
 
                       return (
                         <tr key={ord.id} className={`order-row ${drawerOrder?.id === ord.id ? 'row-active' : ''}`}>
-                          {/* 1. كود الطلب */}
                           <td className="cell-code">
                             <Link
                               href={`/admin/orders/${ord.id}`}
@@ -508,7 +495,6 @@ function OrdersPageContent() {
                             </Link>
                           </td>
 
-                          {/* 2. العميل */}
                           <td className="cell-customer">
                             <span className="customer-name" title={ord.customer_name}>
                               {ord.customer_name || 'عميل المتجر'}
@@ -520,12 +506,11 @@ function OrdersPageContent() {
                             )}
                           </td>
 
-                          {/* 3. الموبايل */}
                           <td className="cell-phone">
                             <div className="phone-wrapper">
                               <span className="phone-text" dir="ltr">{ord.customer_phone}</span>
                               <a
-                                href={`https://wa.me/2${ord.customer_phone.replace(/^0+/, '')}?text=${encodeURIComponent(`مرحباً ${ord.customer_name}، بخصوص طلبك رقم #${ord.order_number} من ترندلاين تك`)}`}
+                                href={`https://wa.me/2${String(ord.customer_phone || '').replace(/^0+/, '')}?text=${encodeURIComponent(`مرحباً ${ord.customer_name}، بخصوص طلبك رقم #${ord.order_number} من ترندلاين تك`)}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="whatsapp-quick-icon"
@@ -536,7 +521,6 @@ function OrdersPageContent() {
                             </div>
                           </td>
 
-                          {/* 4. العنوان */}
                           <td className="cell-address">
                             <span className="address-area">
                               {ord.governorate} {ord.city ? `- ${ord.city}` : ''}
@@ -551,40 +535,44 @@ function OrdersPageContent() {
                             )}
                           </td>
 
-                          {/* 5. اخر تعديل */}
                           <td className="cell-date">
                             <span className="date-text" dir="ltr">{dateFormatted}</span>
                           </td>
 
-                          {/* 6. الشحن */}
                           <td className="cell-shipping">
-                            <span className="shipping-text">
-                              {Number(ord.shipping_fee || 0) > 0
-                                ? `${Number(ord.shipping_fee).toLocaleString()} ج.م`
-                                : (isRtl ? 'تحدد لاحقاً' : 'Pending')}
-                            </span>
+                            {ord.order_status === 'new' ? (
+                              <span className="shipping-unset-chip">
+                                {isRtl ? 'بدون شحن بعد' : 'Not set'}
+                              </span>
+                            ) : !isNewNoShipping ? (
+                              <span className="shipping-text">
+                                {Number(ord.shipping_fee).toLocaleString()} {isRtl ? 'ج.م' : 'EGP'}
+                              </span>
+                            ) : (
+                              <span className="shipping-text">
+                                {isRtl ? '0 ج.م (مجاني)' : '0 EGP'}
+                              </span>
+                            )}
                           </td>
 
-                          {/* 7. الإجمالي */}
                           <td className="cell-total">
                             <strong className="total-text">
-                              {Number(ord.total_amount).toLocaleString()} ج.م
+                              {effectiveRowTotal.toLocaleString()} {isRtl ? 'ج.م' : 'EGP'}
                             </strong>
                           </td>
 
-                          {/* 8. الحالة */}
                           <td className="cell-status">
                             <span className={`status-badge-tag ${badge.class}`}>
                               {badge.label}
                             </span>
                           </td>
 
-                          {/* 9. خيارات (Matching dropdown menu from user screenshot) */}
                           <td className="cell-actions">
                             <div className="options-dropdown-container" ref={dropdownRef}>
                               <button
                                 type="button"
                                 className="btn-options-dots"
+                                disabled={statusUpdatingId === ord.id}
                                 onClick={() => setOpenDropdownId(openDropdownId === ord.id ? null : ord.id)}
                                 aria-label="Options"
                               >
@@ -593,7 +581,42 @@ function OrdersPageContent() {
 
                               {openDropdownId === ord.id && (
                                 <div className={`options-dropdown-menu ${idx >= orders.length - 2 && orders.length > 2 ? 'dropup' : ''}`}>
-                                  {/* تعليق */}
+                                  <button
+                                    type="button"
+                                    className="menu-item item-comment"
+                                    onClick={() => initiateStatusTransition(ord, 'confirmed')}
+                                  >
+                                    <FaPause />
+                                    <span>{isRtl ? 'نقل الي معلق / تأكيد' : 'Move to Hold / Confirm'}</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    className="menu-item item-processing"
+                                    onClick={() => initiateStatusTransition(ord, 'processing')}
+                                  >
+                                    <FaBolt />
+                                    <span>{isRtl ? 'نقل الي التنفيذ' : 'Move to Processing'}</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    className="menu-item item-shipped"
+                                    onClick={() => initiateStatusTransition(ord, 'shipped')}
+                                  >
+                                    <FaTruckFast />
+                                    <span>{isRtl ? 'نقل الي الشحن' : 'Move to Shipped'}</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    className="menu-item item-delivered"
+                                    onClick={() => initiateStatusTransition(ord, 'delivered')}
+                                  >
+                                    <FaCircleCheck />
+                                    <span>{isRtl ? 'نقل الي التسليم' : 'Move to Delivered'}</span>
+                                  </button>
+
                                   <button
                                     type="button"
                                     className="menu-item item-comment"
@@ -603,54 +626,22 @@ function OrdersPageContent() {
                                     }}
                                   >
                                     <FaCommentDots />
-                                    <span>{isRtl ? 'تعليق' : 'Add Note'}</span>
+                                    <span>{isRtl ? 'إضافة ملاحظة إدارية' : 'Add Note'}</span>
                                   </button>
 
-                                  {/* نقل الي التنفيذ */}
-                                  <button
-                                    type="button"
-                                    className="menu-item item-processing"
-                                    onClick={() => handleTransitionStatus(ord.id, 'processing')}
-                                  >
-                                    <FaBolt />
-                                    <span>{isRtl ? 'نقل الي التنفيذ' : 'Move to Processing'}</span>
-                                  </button>
-
-                                  {/* نقل الي الشحن */}
-                                  <button
-                                    type="button"
-                                    className="menu-item item-shipped"
-                                    onClick={() => handleTransitionStatus(ord.id, 'shipped')}
-                                  >
-                                    <FaTruckFast />
-                                    <span>{isRtl ? 'نقل الي الشحن' : 'Move to Shipped'}</span>
-                                  </button>
-
-                                  {/* نقل الي التسليم */}
-                                  <button
-                                    type="button"
-                                    className="menu-item item-delivered"
-                                    onClick={() => handleTransitionStatus(ord.id, 'delivered')}
-                                  >
-                                    <FaCircleCheck />
-                                    <span>{isRtl ? 'نقل الي التسليم' : 'Move to Delivered'}</span>
-                                  </button>
-
-                                  {/* نقل الي الإرجاع */}
                                   <button
                                     type="button"
                                     className="menu-item item-returned"
-                                    onClick={() => handleTransitionStatus(ord.id, 'returned_to_warehouse')}
+                                    onClick={() => initiateStatusTransition(ord, 'returned_to_warehouse')}
                                   >
                                     <FaRotateLeft />
                                     <span>{isRtl ? 'نقل الي الإرجاع' : 'Move to Returned'}</span>
                                   </button>
 
-                                  {/* تم الإلغاء */}
                                   <button
                                     type="button"
                                     className="menu-item item-cancel"
-                                    onClick={() => handleTransitionStatus(ord.id, 'cancelled')}
+                                    onClick={() => initiateStatusTransition(ord, 'cancelled')}
                                   >
                                     <FaBan />
                                     <span>{isRtl ? 'تم الإلغاء' : 'Cancel Order'}</span>
@@ -668,7 +659,163 @@ function OrdersPageContent() {
             )}
           </div>
 
-          {/* ================= ORDER DETAILS DRAWER / MODAL ================= */}
+          {/* ================= SHIPPING FEE & EMAIL NOTIFICATION POPUP MODAL ================= */}
+          {transitionModal && (
+            <div className="modal-backdrop" onClick={() => !statusUpdatingId && setTransitionModal(null)}>
+              <div className="modal-box shipping-transition-modal" onClick={(e) => e.stopPropagation()}>
+                <div className="modal-header">
+                  <h3>
+                    <FaTruckFast />
+                    <span>
+                      {isRtl
+                        ? `نقل الطلب #${transitionModal.order.order_number} وتحديد الشحن`
+                        : `Update Order #${transitionModal.order.order_number} & Shipping`}
+                    </span>
+                  </h3>
+                  <button
+                    type="button"
+                    className="btn-close-modal"
+                    disabled={Boolean(statusUpdatingId)}
+                    onClick={() => setTransitionModal(null)}
+                  >
+                    <FaXmark />
+                  </button>
+                </div>
+
+                <form onSubmit={handleConfirmTransitionModal} className="modal-body-form">
+                  <div className="target-status-banner">
+                    <span>{isRtl ? 'الحالة الجديدة للطلب:' : 'Target Status:'}</span>
+                    <strong style={{ color: STATUS_TRANSITION_LABELS[transitionModal.targetStatus]?.color || '#0057C2' }}>
+                      {isRtl
+                        ? STATUS_TRANSITION_LABELS[transitionModal.targetStatus]?.ar
+                        : STATUS_TRANSITION_LABELS[transitionModal.targetStatus]?.en}
+                    </strong>
+                  </div>
+
+                  {/* Live Receipt Preview Strip */}
+                  <div className="shipping-calc-preview">
+                    <div className="calc-row">
+                      <span>{isRtl ? 'قيمة المنتجات:' : 'Products Subtotal:'}</span>
+                      <strong>{modalSubtotal.toLocaleString()} ج.م</strong>
+                    </div>
+                    {modalDiscount > 0 && (
+                      <div className="calc-row disc">
+                        <span>{isRtl ? 'الخصم المطبق:' : 'Discount:'}</span>
+                        <strong>- {modalDiscount.toLocaleString()} ج.م</strong>
+                      </div>
+                    )}
+                    <div className="calc-row">
+                      <span>{isRtl ? 'مصاريف الشحن:' : 'Shipping Fee:'}</span>
+                      <strong>{modalShipParsed.toLocaleString()} ج.م</strong>
+                    </div>
+                    <div className="calc-row total">
+                      <span>{isRtl ? 'الإجمالي النهائي في الإيصال:' : 'Final Receipt Total:'}</span>
+                      <strong>{modalFinalTotal.toLocaleString()} ج.م</strong>
+                    </div>
+                  </div>
+
+                  <div className="form-group">
+                    <label>
+                      {isRtl ? 'قيمة مصاريف الشحن (ج.م) *' : 'Shipping Fee (EGP) *'}
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      required
+                      autoFocus
+                      placeholder={isRtl ? 'أدخل مصاريف الشحن (مثال: 65 أو 0 للشحن المجاني)' : 'Enter shipping fee'}
+                      value={shippingFeeInput}
+                      onChange={(e) => setShippingFeeInput(e.target.value)}
+                    />
+                  </div>
+
+                  {transitionModal.targetStatus === 'shipped' && (
+                    <div className="two-col-modal-inputs">
+                      <div className="form-group">
+                        <label>{isRtl ? 'شركة الشحن / المندوب (اختياري)' : 'Courier Name'}</label>
+                        <input
+                          type="text"
+                          placeholder={isRtl ? 'مثال: بوسطة، أرامكس' : 'e.g. Bosta, Aramex'}
+                          value={courierNameInput}
+                          onChange={(e) => setCourierNameInput(e.target.value)}
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label>{isRtl ? 'رقم البوليصة (اختياري)' : 'Waybill #'}</label>
+                        <input
+                          type="text"
+                          dir="ltr"
+                          placeholder="BST-88412"
+                          value={waybillInput}
+                          onChange={(e) => setWaybillInput(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="form-group">
+                    <label>
+                      <FaEnvelope style={{ marginInlineEnd: 6, color: '#0057C2' }} />
+                      {isRtl
+                        ? 'البريد الإلكتروني للعميل (لإرسال فاتورة الطلب وحالة الشحن)'
+                        : 'Customer Email (For Order Receipt & Status Email)'}
+                    </label>
+                    <input
+                      type="email"
+                      dir="ltr"
+                      placeholder="customer@example.com"
+                      value={customerEmailInput}
+                      onChange={(e) => setCustomerEmailInput(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label>{isRtl ? 'ملاحظة للعميل داخل الإيميل (اختياري)' : 'Optional Note for Customer'}</label>
+                    <textarea
+                      rows={2}
+                      placeholder={isRtl ? 'أي رسالة إضافية ترغب في ظهورها داخل إيميل حالة الطلب...' : 'Optional message included in email...'}
+                      value={customerNoteInput}
+                      onChange={(e) => setCustomerNoteInput(e.target.value)}
+                    />
+                  </div>
+
+                  {customerEmailInput.trim() && (
+                    <div className="email-auto-notice">
+                      <FaPaperPlane size={12} />
+                      <span>
+                        {isRtl
+                          ? `سيتم إرسال إيميل رسمي بتصميم الموقع يحتوي على حالة الطلب الجديدة وفاتورة المنتجات ومصاريف الشحن إلى (${customerEmailInput.trim()}).`
+                          : `An official branded receipt email will be sent to (${customerEmailInput.trim()}).`}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="modal-actions-bar">
+                    <button
+                      type="button"
+                      className="btn-cancel"
+                      disabled={Boolean(statusUpdatingId)}
+                      onClick={() => setTransitionModal(null)}
+                    >
+                      {isRtl ? 'إلغاء' : 'Cancel'}
+                    </button>
+                    <button
+                      type="submit"
+                      className="btn-save"
+                      disabled={Boolean(statusUpdatingId)}
+                    >
+                      {statusUpdatingId
+                        ? (isRtl ? 'جاري التحديث وإرسال الإيميل...' : 'Updating & Sending Email...')
+                        : (isRtl ? 'تأكيد النقل وإرسال الإيميل' : 'Confirm & Send Receipt Email')}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* ================= ORDER DETAILS DRAWER ================= */}
           {drawerOrder && (
             <div className="drawer-backdrop" onClick={() => setDrawerOrder(null)}>
               <div className="order-details-drawer" onClick={(e) => e.stopPropagation()}>
@@ -690,7 +837,6 @@ function OrdersPageContent() {
                 </div>
 
                 <div className="drawer-body">
-                  {/* Customer Information */}
                   <div className="drawer-section">
                     <h4 className="sec-heading">
                       <FaUser />
@@ -705,10 +851,10 @@ function OrdersPageContent() {
                         <span className="k">{isRtl ? 'رقم الهاتف:' : 'Phone:'}</span>
                         <strong className="v" dir="ltr">{drawerOrder.customer_phone}</strong>
                       </div>
-                      {drawerOrder.customer_phone_2 && (
-                        <div className="kv">
-                          <span className="k">{isRtl ? 'هاتف بديل:' : 'Secondary:'}</span>
-                          <strong className="v" dir="ltr">{drawerOrder.customer_phone_2}</strong>
+                      {drawerOrder.customer_email && (
+                        <div className="kv span-2">
+                          <span className="k">{isRtl ? 'البريد الإلكتروني:' : 'Email:'}</span>
+                          <strong className="v" dir="ltr">{drawerOrder.customer_email}</strong>
                         </div>
                       )}
                       <div className="kv">
@@ -723,124 +869,15 @@ function OrdersPageContent() {
                         <span className="k">{isRtl ? 'العنوان بالتفصيل:' : 'Address:'}</span>
                         <strong className="v">{drawerOrder.street_address}</strong>
                       </div>
-                      {drawerOrder.landmark && (
-                        <div className="kv span-2 landmark-box">
-                          <span className="k">
-                            <FaLandmark />
-                            <span>{isRtl ? 'علامة مميزة:' : 'Landmark:'}</span>
-                          </span>
-                          <strong className="v">{drawerOrder.landmark}</strong>
-                        </div>
-                      )}
-                      {drawerOrder.order_notes && (
-                        <div className="kv span-2">
-                          <span className="k">{isRtl ? 'ملاحظات العميل:' : 'Customer Notes:'}</span>
-                          <span className="v italic">{drawerOrder.order_notes}</span>
-                        </div>
-                      )}
                     </div>
                   </div>
-
-                  {/* Payment Details */}
-                  <div className="drawer-section">
-                    <h4 className="sec-heading">
-                      <FaCreditCard />
-                      <span>{isRtl ? 'الدفع والتكلفة' : 'Payment & Pricing'}</span>
-                    </h4>
-                    <div className="drawer-key-val-grid">
-                      <div className="kv">
-                        <span className="k">{isRtl ? 'طريقة الدفع:' : 'Method:'}</span>
-                        <strong className="v">
-                          {drawerOrder.payment_method === 'credit_card'
-                            ? (isRtl ? 'بطاقة بنكية / فيزا' : 'Credit Card')
-                            : drawerOrder.payment_method === 'wallet'
-                            ? (isRtl ? 'محفظة إلكترونية' : 'E-Wallet')
-                            : drawerOrder.payment_method === 'instapay'
-                            ? (isRtl ? 'إنستاباي' : 'InstaPay')
-                            : (isRtl ? 'الدفع عند الاستلام' : 'COD')}
-                        </strong>
-                      </div>
-                      <div className="kv">
-                        <span className="k">{isRtl ? 'حالة السداد:' : 'Payment Status:'}</span>
-                        <strong className="v">{drawerOrder.payment_status}</strong>
-                      </div>
-                      <div className="kv">
-                        <span className="k">{isRtl ? 'قيمة المنتجات:' : 'Subtotal:'}</span>
-                        <strong className="v">{Number(drawerOrder.subtotal || drawerOrder.total_amount).toLocaleString()} ج.م</strong>
-                      </div>
-                      <div className="kv">
-                        <span className="k">{isRtl ? 'مصاريف الشحن:' : 'Shipping:'}</span>
-                        <strong className="v">{Number(drawerOrder.shipping_fee || 0).toLocaleString()} ج.م</strong>
-                      </div>
-                      <div className="kv span-2 total-row">
-                        <span className="k">{isRtl ? 'إجمالي الطلب:' : 'Total Amount:'}</span>
-                        <strong className="v grand">{Number(drawerOrder.total_amount).toLocaleString()} ج.م</strong>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Ordered Items List */}
-                  {drawerOrder.items && drawerOrder.items.length > 0 && (
-                    <div className="drawer-section">
-                      <h4 className="sec-heading">
-                        <FaBoxOpen />
-                        <span>{isRtl ? 'المنتجات المطلوبة' : 'Items'}</span>
-                        <span className="items-badge">{drawerOrder.items.length}</span>
-                      </h4>
-                      <div className="drawer-items-list">
-                        {drawerOrder.items.map((it) => (
-                          <div key={it.id} className="drawer-item-row">
-                            <div className="it-meta">
-                              <h5>{it.item_name_snapshot_ar || it.product?.name_ar}</h5>
-                              <span className="it-sku">SKU: {it.sku_snapshot || it.product?.sku}</span>
-                            </div>
-                            <div className="it-qty">
-                              {it.quantity} × {Number(it.unit_price).toLocaleString()} ج.م
-                            </div>
-                            <div className="it-total">
-                              {Number(it.total_price || (it.unit_price * it.quantity)).toLocaleString()} ج.م
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Tracking Logs / History */}
-                  {drawerOrder.tracking_logs && drawerOrder.tracking_logs.length > 0 && (
-                    <div className="drawer-section">
-                      <h4 className="sec-heading">
-                        <FaClockRotateLeft />
-                        <span>{isRtl ? 'سجل العمليات والتتبع' : 'Timeline History'}</span>
-                      </h4>
-                      <div className="drawer-timeline-list">
-                        {drawerOrder.tracking_logs.map((log) => (
-                          <div key={log.id} className="timeline-node">
-                            <div className="node-dot" />
-                            <div className="node-body">
-                              <div className="node-header">
-                                <strong>{log.title_ar || log.to_status}</strong>
-                                <span className="node-time">
-                                  {new Date(log.created_at).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' })}
-                                </span>
-                              </div>
-                              {log.notes_ar && <p className="node-note">{log.notes_ar}</p>}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </div>
 
-                {/* Drawer Footer Actions */}
                 <div className="drawer-footer">
                   <button
                     type="button"
                     className="btn-drawer-comment"
-                    onClick={() => {
-                      setCommentModalOrder(drawerOrder);
-                    }}
+                    onClick={() => setCommentModalOrder(drawerOrder)}
                   >
                     <FaCommentDots />
                     <span>{isRtl ? 'إضافة تعليق إداري' : 'Add Note'}</span>
@@ -851,7 +888,7 @@ function OrdersPageContent() {
                       <button
                         type="button"
                         className="btn-status-act btn-act-processing"
-                        onClick={() => handleTransitionStatus(drawerOrder.id, 'processing')}
+                        onClick={() => initiateStatusTransition(drawerOrder, 'processing')}
                       >
                         <FaBolt />
                         <span>{isRtl ? 'تأكيد ونقل للتنفيذ' : 'Start Processing'}</span>
@@ -861,7 +898,7 @@ function OrdersPageContent() {
                       <button
                         type="button"
                         className="btn-status-act btn-act-shipped"
-                        onClick={() => handleTransitionStatus(drawerOrder.id, 'shipped')}
+                        onClick={() => initiateStatusTransition(drawerOrder, 'shipped')}
                       >
                         <FaTruckFast />
                         <span>{isRtl ? 'تسليم للشحن' : 'Ship Order'}</span>
@@ -871,7 +908,7 @@ function OrdersPageContent() {
                       <button
                         type="button"
                         className="btn-status-act btn-act-delivered"
-                        onClick={() => handleTransitionStatus(drawerOrder.id, 'delivered')}
+                        onClick={() => initiateStatusTransition(drawerOrder, 'delivered')}
                       >
                         <FaCircleCheck />
                         <span>{isRtl ? 'تأكيد التسليم' : 'Mark Delivered'}</span>
@@ -906,7 +943,7 @@ function OrdersPageContent() {
                     <label>{isRtl ? 'نص التعليق أو الملاحظة الإدارية:' : 'Comment text:'}</label>
                     <textarea
                       rows={4}
-                      placeholder={isRtl ? 'اكتب ملاحظتك حول هذا الطلب (مثال: تم الاتصال بالعميل وأكد الشحن غداً...)' : 'Type admin comment...'}
+                      placeholder={isRtl ? 'اكتب ملاحظتك حول هذا الطلب...' : 'Type admin comment...'}
                       value={commentText}
                       onChange={(e) => setCommentText(e.target.value)}
                       required

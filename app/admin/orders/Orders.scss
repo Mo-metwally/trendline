@@ -3,7 +3,19 @@
    Inspired by macOS / VisionOS Liquid Glass & Matching User Spec
    ========================================================================== */
 
+.admin-page-container {
+  display: flex;
+  min-height: 100vh;
+  background-color: #f4f7fb;
+  direction: rtl;
+
+  &.dir-ltr {
+    direction: ltr;
+  }
+}
+
 .admin-orders-content {
+  width: 100%;
   padding: 24px 32px 60px;
   max-width: 1600px;
   margin: 0 auto;
@@ -1018,23 +1030,356 @@
   to { transform: translateX(0); }
 }
 
-/* ================= 6. Comment Modal ================= */
+/* ================= 6. Modals (Comment & Shipping Transition) ================= */
+.shipping-unset-chip {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #b45309;
+  background: #fffbeb;
+  border: 1px dashed #fcd34d;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(15, 23, 42, 0.54);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.modal-box {
+  width: 100%;
+  max-width: 520px;
+  background: #ffffff;
+  border-radius: 20px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 24px 54px rgba(6, 18, 40, 0.22);
+  overflow: hidden;
+  font-family: 'Cairo', sans-serif;
+
+  .modal-header {
+    padding: 16px 22px;
+    background: linear-gradient(135deg, #061228 0%, #0057C2 100%);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+
+    h3 {
+      margin: 0;
+      font-size: 15.5px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: #ffffff;
+    }
+
+    .btn-close-modal {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+
+      &:hover {
+        background: rgba(239, 68, 68, 0.85);
+      }
+    }
+  }
+
+  .modal-body-form {
+    padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-height: 78vh;
+    overflow-y: auto;
+
+    .target-status-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      font-size: 13px;
+      color: #475569;
+      font-weight: 700;
+
+      strong {
+        font-weight: 900;
+        font-size: 13.5px;
+      }
+    }
+
+    .shipping-calc-preview {
+      background: linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%);
+      border: 1px solid #bfdbfe;
+      border-radius: 14px;
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+
+      .calc-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 13px;
+        color: #475569;
+
+        strong {
+          color: #0f172a;
+          font-weight: 800;
+        }
+
+        &.disc strong {
+          color: #059669;
+        }
+
+        &.total {
+          margin-top: 4px;
+          padding-top: 8px;
+          border-top: 1px dashed #93c5fd;
+          font-size: 14px;
+          font-weight: 800;
+          color: #0f172a;
+
+          strong {
+            font-size: 16px;
+            font-weight: 900;
+            color: #0057C2;
+          }
+        }
+      }
+    }
+
+    .two-col-modal-inputs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+
+      @media (max-width: 540px) {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+
+      label {
+        font-size: 12.5px;
+        font-weight: 800;
+        color: #334155;
+        display: flex;
+        align-items: center;
+      }
+
+      input,
+      textarea {
+        width: 100%;
+        border-radius: 11px;
+        border: 1.5px solid #cbd5e1;
+        background: #f8fafc;
+        padding: 10px 13px;
+        font-family: inherit;
+        font-size: 13.5px;
+        color: #0f172a;
+        outline: none;
+        transition: all 0.18s ease;
+
+        &:focus {
+          background: #ffffff;
+          border-color: #0057C2;
+          box-shadow: 0 0 0 3px rgba(0, 87, 194, 0.12);
+        }
+      }
+    }
+
+    .email-auto-notice {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 10px 13px;
+      border-radius: 11px;
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      color: #065f46;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.55;
+
+      svg {
+        margin-top: 3px;
+        flex-shrink: 0;
+        color: #059669;
+      }
+    }
+
+    .modal-actions-bar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      padding-top: 6px;
+
+      .btn-cancel {
+        height: 40px;
+        padding: 0 18px;
+        border-radius: 10px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #475569;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+
+      .btn-save {
+        height: 40px;
+        padding: 0 22px;
+        border-radius: 10px;
+        border: none;
+        background: linear-gradient(135deg, #0057C2 0%, #0284c7 100%);
+        color: #ffffff;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 900;
+        cursor: pointer;
+        box-shadow: 0 6px 16px rgba(0, 87, 194, 0.25);
+
+        &:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
+        }
+      }
+    }
+  }
+}
+
 .comment-modal {
   max-width: 480px;
+}
 
-  textarea {
-    width: 100%;
+
+/* ================= Shipping Unset Chip & Shipping Transition Popup ================= */
+.shipping-unset-chip {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #b45309;
+  background: #fffbeb;
+  border: 1px dashed #fcd34d;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.modal-box.shipping-transition-modal {
+  max-width: 530px;
+
+  .target-status-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
     border-radius: 12px;
-    border: 1.5px solid #cbd5e1;
-    padding: 12px 14px;
-    font-family: inherit;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
     font-size: 13.5px;
-    color: #0f172a;
 
-    &:focus {
-      outline: none;
-      border-color: #0057C2;
-      box-shadow: 0 0 0 3px rgba(0, 87, 194, 0.12);
+    span {
+      color: #64748b;
+      font-weight: 700;
+    }
+
+    strong {
+      font-weight: 900;
+    }
+  }
+
+  .shipping-calc-preview {
+    background: linear-gradient(135deg, #f0f9ff 0%, #eff6ff 100%);
+    border: 1px solid #bfdbfe;
+    border-radius: 14px;
+    padding: 12px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    .calc-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      color: #334155;
+
+      &.disc {
+        color: #059669;
+      }
+
+      &.total {
+        margin-top: 4px;
+        padding-top: 8px;
+        border-top: 1px dashed #93c5fd;
+        font-size: 15px;
+        font-weight: 900;
+        color: #0f172a;
+
+        strong {
+          color: #0057C2;
+          font-size: 16.5px;
+        }
+      }
+    }
+  }
+
+  .two-col-modal-inputs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+
+    @media (max-width: 520px) {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .email-auto-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #065f46;
+    border-radius: 12px;
+    padding: 10px 13px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.55;
+
+    svg {
+      margin-top: 3px;
+      flex-shrink: 0;
+      color: #059669;
     }
   }
 }

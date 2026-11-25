@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import Navbar from '@/src/components/common/Navbar/Navbar';
 import Footer from '@/src/components/common/Footer/Footer';
+import AccountingInvoicePrint from '@/src/components/common/AccountingInvoicePrint/AccountingInvoicePrint';
 import useTrendlineLang, { formatLangHref } from '@/src/hooks/useTrendlineLang';
 import { useToast } from '@/src/context/ToastContext';
 import { getApiHost } from '@/src/utils/apiConfig';
@@ -19,6 +20,7 @@ import {
   FaCircleXmark,
   FaClockRotateLeft,
   FaPenToSquare,
+  FaPrint,
   FaBan,
   FaTrashCan,
   FaPlus,
@@ -35,6 +37,7 @@ import {
   FaTriangleExclamation,
   FaLock,
   FaShieldHalved,
+  FaCheck,
 } from 'react-icons/fa6';
 import './TrackOrder.scss';
 
@@ -92,6 +95,7 @@ function TrackOrderContent() {
     customer_name: '',
     customer_phone: '',
     customer_phone_2: '',
+    customer_email: '',
     governorate: 'القاهرة',
     city: '',
     street_address: '',
@@ -152,6 +156,7 @@ function TrackOrderContent() {
       customer_name: selectedOrder.customer_name || '',
       customer_phone: selectedOrder.customer_phone || '',
       customer_phone_2: selectedOrder.customer_phone_2 || '',
+      customer_email: selectedOrder.customer_email || '',
       governorate: selectedOrder.governorate || 'القاهرة',
       city: selectedOrder.city || '',
       street_address: selectedOrder.street_address || '',
@@ -320,7 +325,7 @@ function TrackOrderContent() {
     <div className="track-order-page-wrapper" dir={isRtl ? 'rtl' : 'ltr'}>
       <Navbar lang={lang} onToggleLang={setLang} />
 
-      <main className="track-order-main-container">
+      <main className={`track-order-main-container${selectedOrder ? ' screen-only-order-view' : ''}`}>
         {/* Breadcrumb */}
         <nav className="track-breadcrumbs" aria-label="Breadcrumb">
           <Link href={formatLangHref('/', lang)} className="crumb-link">
@@ -331,56 +336,235 @@ function TrackOrderContent() {
           <span className="crumb-active">{isRtl ? 'تتبع وإدارة الطلبات' : 'Track & Manage Orders'}</span>
         </nav>
 
-        {/* ================= Hero Search Box ================= */}
+        {/* ================= Split Hero Search & Expressive Visual Showcase ================= */}
         <div className="track-hero-search-card">
-          <div className="hero-text">
-            <h1>{isRtl ? 'تتبع وإدارة طلباتك بكل سهولة' : 'Track & Manage Your Orders'}</h1>
-            <p>
-              {isRtl
-                ? 'أدخل كود الطلب (مثل TRD-2611-1234) أو رقم الهاتف المسجل للاطلاع على حالة الشحنة، أو تعديل العنوان، أو تعديل المنتجات وإلغاء الطلب قبل الشحن.'
-                : 'Enter your order code or phone number to track live status, update address, modify items, or cancel.'}
-            </p>
-          </div>
+          <div className="hero-split-layout">
+            {/* Content & Search Form Side */}
+            <div className="hero-search-col">
+              <div className="hero-eyebrow-pill">
+                <FaTruckFast size={13} />
+                <span>
+                  {isRtl ? 'مركز التتبع والإدارة الذاتية للشحنات' : 'Smart Shipment Tracking & Self-Service'}
+                </span>
+              </div>
 
-          <form
-            className="track-search-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSearch();
-            }}
-          >
-            <div className="search-input-wrapper">
-              <FaMagnifyingGlass className="search-icon" />
-              <input
-                type="text"
-                placeholder={isRtl ? 'أدخل كود الطلب المرجعي (TRD-XXXX) أو رقم الهاتف...' : 'Enter order code or phone...'}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                required
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  className="btn-clear-query"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Clear"
-                >
-                  <FaXmark />
+              <div className="hero-text">
+                <h1>{isRtl ? 'تتبع مسار شحنتك وأدر طلبك بكل سهولة' : 'Track Your Shipment & Manage Your Order'}</h1>
+                <p>
+                  {isRtl
+                    ? 'أدخل كود الطلب المرجعي (مثل TRD-2611-1234) أو رقم الهاتف المسجل للاطلاع الفوري على مرحلة الشحنة، تعديل العنوان أو المنتجات قبل الشحن، وطباعة الفاتورة الرسمية.'
+                    : 'Enter your order reference code or registered phone number to view live delivery status, update address or items before dispatch, and print your official invoice.'}
+                </p>
+              </div>
+
+              <form
+                className="track-search-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSearch();
+                }}
+              >
+                <div className="search-input-wrapper">
+                  <FaMagnifyingGlass className="search-icon" />
+                  <input
+                    type="text"
+                    placeholder={
+                      isRtl
+                        ? 'أدخل كود الطلب المرجعي (TRD-XXXX) أو رقم الهاتف...'
+                        : 'Enter order code or phone...'
+                    }
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    required
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      className="btn-clear-query"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Clear"
+                    >
+                      <FaXmark />
+                    </button>
+                  )}
+                </div>
+                <button type="submit" className="btn-submit-track" disabled={loading}>
+                  {loading ? (
+                    <span>{isRtl ? 'جاري البحث...' : 'Searching...'}</span>
+                  ) : (
+                    <>
+                      <FaMagnifyingGlass />
+                      <span>{isRtl ? 'بحث وتتبع الطلب' : 'Track Order'}</span>
+                    </>
+                  )}
                 </button>
-              )}
+              </form>
+
+              <div className="hero-trust-pills">
+                <span className="ht-pill">
+                  <FaCircleCheck size={12} />
+                  {isRtl ? 'تحديث لحظي لحالة الشحنة' : 'Real-time status updates'}
+                </span>
+                <span className="ht-pill">
+                  <FaPenToSquare size={12} />
+                  {isRtl ? 'تعديل مرن قبل خروج المندوب' : 'Flexible pre-dispatch edits'}
+                </span>
+                <span className="ht-pill">
+                  <FaPrint size={12} />
+                  {isRtl ? 'طباعة فاتورة رسمية فورية' : 'Instant official invoice'}
+                </span>
+              </div>
             </div>
-            <button type="submit" className="btn-submit-track" disabled={loading}>
-              {loading ? (
-                <span>{isRtl ? 'جاري البحث...' : 'Searching...'}</span>
-              ) : (
-                <>
-                  <FaMagnifyingGlass />
-                  <span>{isRtl ? 'بحث وتتبع الطلب' : 'Track Order'}</span>
-                </>
-              )}
-            </button>
-          </form>
+
+            {/* Expressive 3D Studio Illustration Side */}
+            <div className="hero-visual-col">
+              <div className="visual-art-frame">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/assets/track-order-hero.webp"
+                  alt={isRtl ? 'تتبع الشحنات والتوصيل السريع - ترندلاين' : 'Trendline Express Order Tracking'}
+                  className="hero-3d-illustration"
+                />
+
+                <div className="floating-visual-chip chip-top">
+                  <span className="live-dot" />
+                  <span>{isRtl ? 'تتبع حي ومباشر للشحنة' : 'Live GPS Route Tracking'}</span>
+                </div>
+
+                <div className="floating-visual-chip chip-bottom">
+                  <FaShieldHalved size={13} />
+                  <span>{isRtl ? 'تغليف مؤمّن وضمان رسمي' : 'Insured & Certified Delivery'}</span>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
+
+        {/* ================= Decorative Journey & Self-Service Showcase (Before Search / Empty View) ================= */}
+        {!loading && !selectedOrder && (
+          <section className="track-decorative-showcase" aria-label={isRtl ? 'مراحل ومزايا تتبع الطلب' : 'Order Journey'}>
+            <div className="showcase-sec-head">
+              <h2>
+                {isRtl
+                  ? 'رحلة طلبك من مستودعات ترندلاين حتى باب منزلك'
+                  : 'Your Order Journey from Our Warehouse to Your Door'}
+              </h2>
+              <p>
+                {isRtl
+                  ? 'نحرص في كل مرحلة على فحص الأجهزة وتأمين تغليفها وإبقائك على اطلاع كامل بحالة شحنتك.'
+                  : 'Every step is engineered for hardware safety, speed, and complete transparency.'}
+              </p>
+            </div>
+
+            {/* 4-Step Visual Delivery Timeline */}
+            <div className="journey-steps-grid">
+              <div className="journey-step-card">
+                <div className="js-top">
+                  <span className="js-num">01</span>
+                  <div className="js-icon">
+                    <FaBoxOpen size={18} />
+                  </div>
+                </div>
+                <h3>{isRtl ? 'تسجيل ومراجعة الطلب' : 'Order Verification'}</h3>
+                <p>
+                  {isRtl
+                    ? 'استلام تفاصيل طلبك ومطابقة العنوان وتأكيد الأصناف المطلوبة مع فريق العمليات.'
+                    : 'Immediate order registration, item verification, and address confirmation.'}
+                </p>
+              </div>
+
+              <div className="journey-step-card">
+                <div className="js-top">
+                  <span className="js-num">02</span>
+                  <div className="js-icon">
+                    <FaShieldHalved size={18} />
+                  </div>
+                </div>
+                <h3>{isRtl ? 'الفحص والتغليف المؤمّن' : 'Quality Check & Packing'}</h3>
+                <p>
+                  {isRtl
+                    ? 'فحص الحالة الظاهرية للأجهزة والملحقات وتغليفها بمواد حماية ضد الصدمات.'
+                    : 'Thorough quality inspection and protective anti-shock hardware packaging.'}
+                </p>
+              </div>
+
+              <div className="journey-step-card">
+                <div className="js-top">
+                  <span className="js-num">03</span>
+                  <div className="js-icon">
+                    <FaTruckFast size={18} />
+                  </div>
+                </div>
+                <h3>{isRtl ? 'الشحن السريع مع المندوب' : 'Express Courier Dispatch'}</h3>
+                <p>
+                  {isRtl
+                    ? 'تسليم الطرد لشركة الشحن وتحديث بوليصة التتبع ومصاريف التوصيل عبر البريد والموقع.'
+                    : 'Fast dispatch with courier notification and instant email receipt updates.'}
+                </p>
+              </div>
+
+              <div className="journey-step-card">
+                <div className="js-top">
+                  <span className="js-num">04</span>
+                  <div className="js-icon">
+                    <FaCircleCheck size={18} />
+                  </div>
+                </div>
+                <h3>{isRtl ? 'المعاينة والاستلام الرسمي' : 'Inspection & Handover'}</h3>
+                <p>
+                  {isRtl
+                    ? 'استلام طلبك مع الفاتورة المحاسبية الرسمية وضمان الوكيل المعتمد وخدمة ما بعد البيع.'
+                    : 'Receive your order with an official accounting invoice and certified warranty.'}
+                </p>
+              </div>
+            </div>
+
+            {/* 3 Self-Service Highlights Strip */}
+            <div className="self-service-highlights-grid">
+              <div className="ss-highlight-card">
+                <div className="ss-icon blue">
+                  <FaLocationDot size={16} />
+                </div>
+                <div className="ss-body">
+                  <h4>{isRtl ? 'تعديل العنوان وأرقام التواصل' : 'Update Delivery Address'}</h4>
+                  <p>
+                    {isRtl
+                      ? 'يمكنك تعديل المحافظة أو الشارع أو العلامة المميزة بمرونة تامة قبل شحن الطلب.'
+                      : 'Easily update street details, landmark, or phone numbers prior to dispatch.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="ss-highlight-card">
+                <div className="ss-icon emerald">
+                  <FaPenToSquare size={16} />
+                </div>
+                <div className="ss-body">
+                  <h4>{isRtl ? 'تعديل الكميات أو إلغاء الطلب' : 'Modify Items or Cancel'}</h4>
+                  <p>
+                    {isRtl
+                      ? 'تحكم ذاتي في كميات الأصناف مع إعادة احتساب الإجمالي تلقائياً أو الإلغاء المباشر.'
+                      : 'Adjust item quantities with instant total recalculation or cancel pre-dispatch.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="ss-highlight-card">
+                <div className="ss-icon slate">
+                  <FaPrint size={16} />
+                </div>
+                <div className="ss-body">
+                  <h4>{isRtl ? 'طباعة فاتورة مبيعات رسمية' : 'Official Sales Invoice'}</h4>
+                  <p>
+                    {isRtl
+                      ? 'حمّل أو اطبع فاتورة مبيعات محاسبية معتمدة A4 تشمل الباركود والتفقيط وبنود الضمان.'
+                      : 'Print or save an official A4 accounting invoice with barcode and warranty terms.'}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
 
         {/* ================= Search Results Stage ================= */}
         {loading ? (
@@ -441,6 +625,16 @@ function TrackOrderContent() {
 
               {/* Self-Service Action Buttons Cluster */}
               <div className="header-action-buttons">
+                <button
+                  type="button"
+                  className="btn-customer-action btn-edit-address"
+                  onClick={() => window.print()}
+                  title={isRtl ? 'طباعة فاتورة مبيعات رسمية' : 'Print Official Sales Invoice'}
+                >
+                  <FaPrint />
+                  <span>{isRtl ? 'طباعة الفاتورة' : 'Print Invoice'}</span>
+                </button>
+
                 {canCustomerModify ? (
                   <>
                     <button
@@ -477,10 +671,10 @@ function TrackOrderContent() {
                       {isShipped
                         ? (isRtl ? 'الشحنة مع المندوب (مغلق للتعديل)' : 'Out for delivery (Locked)')
                         : isDelivered
-                        ? (isRtl ? 'تم التسليم بنجاح' : 'Delivered')
-                        : isCancelled
-                        ? (isRtl ? 'الطلب ملغي' : 'Order Cancelled')
-                        : (isRtl ? 'مغلق للتعديل' : 'Locked')}
+                          ? (isRtl ? 'تم التسليم بنجاح' : 'Delivered')
+                          : isCancelled
+                            ? (isRtl ? 'الطلب ملغي' : 'Order Cancelled')
+                            : (isRtl ? 'مغلق للتعديل' : 'Locked')}
                     </span>
                   </div>
                 )}
@@ -647,6 +841,12 @@ function TrackOrderContent() {
                       <strong className="v" dir="ltr">{selectedOrder.customer_phone_2}</strong>
                     </div>
                   )}
+                  {selectedOrder.customer_email && (
+                    <div className="kv-row">
+                      <span className="k">{isRtl ? 'البريد الإلكتروني:' : 'Email:'}</span>
+                      <strong className="v" dir="ltr">{selectedOrder.customer_email}</strong>
+                    </div>
+                  )}
                   <div className="kv-row">
                     <span className="k">{isRtl ? 'المحافظة والمدينة:' : 'Area:'}</span>
                     <strong className="v">{selectedOrder.governorate} {selectedOrder.city ? `- ${selectedOrder.city}` : ''}</strong>
@@ -700,10 +900,10 @@ function TrackOrderContent() {
                       {selectedOrder.payment_method === 'credit_card'
                         ? (isRtl ? 'بطاقة بنكية / فيزا' : 'Credit Card')
                         : selectedOrder.payment_method === 'wallet'
-                        ? (isRtl ? 'محفظة إلكترونية' : 'E-Wallet')
-                        : selectedOrder.payment_method === 'instapay'
-                        ? (isRtl ? 'إنستاباي' : 'InstaPay')
-                        : (isRtl ? 'الدفع نقداً عند الاستلام' : 'Cash on Delivery')}
+                          ? (isRtl ? 'محفظة إلكترونية' : 'E-Wallet')
+                          : selectedOrder.payment_method === 'instapay'
+                            ? (isRtl ? 'إنستاباي' : 'InstaPay')
+                            : (isRtl ? 'الدفع نقداً عند الاستلام' : 'Cash on Delivery')}
                     </h4>
                   </div>
                 </div>
@@ -859,6 +1059,20 @@ function TrackOrderContent() {
                       onChange={(e) => setAddressForm({ ...addressForm, customer_phone_2: e.target.value })}
                     />
                   </div>
+                </div>
+
+                <div className="form-group">
+                  <label>{isRtl ? 'البريد الإلكتروني (E-mail)' : 'Email Address'}</label>
+                  <input
+                    type="email"
+                    dir="ltr"
+                    placeholder="example@email.com"
+                    value={addressForm.customer_email || ''}
+                    onChange={(e) => setAddressForm({ ...addressForm, customer_email: e.target.value })}
+                  />
+                </div>
+
+                <div className="form-grid-two">
 
                   <div className="form-group">
                     <label>{isRtl ? 'المحافظة' : 'Governorate'} *</label>
@@ -1069,6 +1283,8 @@ function TrackOrderContent() {
           </div>
         )}
       </main>
+
+      {selectedOrder && <AccountingInvoicePrint order={selectedOrder} lang={lang} />}
 
       <Footer lang={lang} />
     </div>

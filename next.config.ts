@@ -12,9 +12,11 @@ const nextConfig: NextConfig = {
     'jsonwebtoken',
     'cors',
     'helmet',
+    'nodemailer',
   ],
   experimental: {
     agentFeedback: true,
+    agentUpgrade: "security",
   },
   cacheComponents: true,
   partialPrefetching: true,

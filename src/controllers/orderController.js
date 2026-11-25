@@ -1,30 +1,32 @@
 const crypto = require('crypto');
 const { Op } = require('sequelize');
 const {
+  sequelize,
   Order,
   OrderItem,
   OrderTrackingLog,
   Product,
   ProductImage,
+  Brand,
+  Category,
   Bundle,
   BundleItem,
   ShippingZone,
+  InventoryTransaction,
   OrderReturn,
   OrderReturnItem,
 } = require('../models');
 const OrderLifecycleService = require('../services/orderLifecycleService');
 const FirstOrderDiscountService = require('../services/firstOrderDiscountService');
+const EmailService = require('../services/emailService');
+const { generateOrderId } = require('../utils/idGenerator');
 
 class OrderController {
   /**
-   * Helper to generate unique order number: TRD-YYMM-RANDOM
+   * Helper to generate unique 6-character JWT-derived Order ID
    */
-  static generateOrderNumber() {
-    const now = new Date();
-    const yy = now.getFullYear().toString().slice(-2);
-    const mm = String(now.getMonth() + 1).padStart(2, '0');
-    const rand = crypto.randomInt(1000, 9999);
-    return `TRD-${yy}${mm}-${rand}`;
+  static async generateOrderNumber(transaction = null) {
+    return generateOrderId({ Order }, transaction);
   }
 
   /**
@@ -52,7 +54,25 @@ class OrderController {
       if (!customer_name || !customer_phone || !governorate || !city || !street_address) {
         return res.status(400).json({
           success: false,
-          message: 'Customer name, phone, governorate, city, and street address are strictly required',
+          message:
+            locale === 'en'
+              ? 'Customer name, phone, governorate, city, and street address are strictly required'
+              : 'يرجى إدخال الاسم ورقم الهاتف والمحافظة والمدينة والعنوان التفصيلي بالكامل',
+        });
+      }
+
+      const normalizedEmail =
+        customer_email && String(customer_email).trim() !== ''
+          ? String(customer_email).trim().toLowerCase()
+          : null;
+
+      if (normalizedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+        return res.status(400).json({
+          success: false,
+          message:
+            locale === 'en'
+              ? 'Please enter a valid email address (e.g. name@example.com)'
+              : 'يرجى إدخال بريد إلكتروني صحيح (مثال: name@example.com)',
         });
       }
 
@@ -60,20 +80,8 @@ class OrderController {
         return res.status(400).json({ success: false, message: 'Cart cannot be empty' });
       }
 
-      // 1. Calculate shipping fee from ShippingZone
-      let shippingFee = 50.00; // default fallback
-      const zone = await ShippingZone.findOne({
-        where: {
-          [Op.or]: [
-            { governorate_ar: governorate },
-            { governorate_en: { [Op.iLike]: governorate } },
-          ],
-          is_active: true,
-        },
-      });
-      if (zone) {
-        shippingFee = Number(zone.shipping_cost);
-      }
+      // 1. New orders ALWAYS start with 0 shipping fee ("لم تحدد") until admin confirms it on status transition
+      const shippingFee = 0.00;
 
       // 2. Prepare order line items and compute subtotal & COGS
       let subtotal = 0;
@@ -157,11 +165,16 @@ class OrderController {
       // 3. Coupon Verification & First-Order Eligibility
       let discountAmount = 0;
       let appliedCouponCode = null;
-      if (coupon_code) {
+      if (coupon_code && String(coupon_code).trim() !== '') {
         const couponCheck = await FirstOrderDiscountService.validateAndApplyCoupon(
           coupon_code,
           customer_phone,
-          subtotal
+          subtotal,
+          {
+            locale,
+            previewOnly: false,
+            email: normalizedEmail,
+          }
         );
         if (couponCheck.valid) {
           discountAmount = couponCheck.discount_amount;
@@ -174,14 +187,15 @@ class OrderController {
       }
 
       const totalAmount = Math.max(0, subtotal - discountAmount + shippingFee);
-      const orderNumber = OrderController.generateOrderNumber();
+      const orderJwtId = await OrderController.generateOrderNumber();
 
       const orderPayload = {
-        order_number: orderNumber,
-        customer_name,
+        id: orderJwtId,
+        order_number: orderJwtId,
+        customer_name: customer_name.trim(),
         customer_phone: customer_phone.trim(),
         customer_phone_2: customer_phone_2 ? customer_phone_2.trim() : null,
-        customer_email: customer_email ? customer_email.trim() : null,
+        customer_email: normalizedEmail,
         governorate,
         city,
         street_address,
@@ -202,6 +216,15 @@ class OrderController {
       // 4. Create Order inside ACID transaction
       const { order, items } = await OrderLifecycleService.createOrder(orderPayload, preparedItems);
 
+      // 5. Send Immediate Order Confirmation & Itemized Receipt Email (non-blocking if SMTP slow)
+      let emailDispatched = false;
+      if (order.customer_email) {
+        emailDispatched = true;
+        EmailService.sendOrderConfirmationEmail(order, items).catch((mailErr) => {
+          console.error('[OrderController.checkout] Confirmation email error:', mailErr?.message || mailErr);
+        });
+      }
+
       return res.status(201).json({
         success: true,
         message: locale === 'en' ? 'Order placed successfully!' : 'تم تقديم طلبك بنجاح!',
@@ -211,6 +234,7 @@ class OrderController {
           total_amount: order.total_amount,
           subtotal: order.subtotal,
           discount_amount: order.discount_amount,
+          coupon_code: order.coupon_code,
           shipping_fee: order.shipping_fee,
           payment_method: order.payment_method,
           payment_status: order.payment_status,
@@ -227,6 +251,7 @@ class OrderController {
           created_at: order.created_at,
           items: items,
           items_count: items.length,
+          email_dispatched: emailDispatched,
         },
       });
     } catch (error) {
@@ -246,17 +271,15 @@ class OrderController {
       }
 
       const trimmed = query.trim();
-      const isOrderNum = trimmed.toUpperCase().startsWith('TRD-') || isNaN(trimmed) === false;
-
-      const whereClause = trimmed.toUpperCase().startsWith('TRD-')
-        ? { order_number: { [Op.iLike]: trimmed } }
-        : {
-            [Op.or]: [
-              { order_number: { [Op.iLike]: trimmed } },
-              { customer_phone: { [Op.iLike]: `%${trimmed}%` } },
-              { customer_phone_2: { [Op.iLike]: `%${trimmed}%` } },
-            ],
-          };
+      const whereClause = {
+        [Op.or]: [
+          { id: { [Op.iLike]: trimmed } },
+          { order_number: { [Op.iLike]: trimmed } },
+          { customer_phone: { [Op.iLike]: `%${trimmed}%` } },
+          { customer_phone_2: { [Op.iLike]: `%${trimmed}%` } },
+          { customer_email: { [Op.iLike]: trimmed } },
+        ],
+      };
 
       const orders = await Order.findAll({
         where: whereClause,
@@ -302,25 +325,24 @@ class OrderController {
   }
 
   /**
-   * Get Single Order by Order Number or ID
+   * Get Single Order by ID or Order Number
+   * GET /api/v1/orders/:id
    * GET /api/v1/orders/by-number/:orderNumber
    */
   static async getOrderByNumber(req, res, next) {
     try {
-      const { orderNumber } = req.params;
-      if (!orderNumber) {
-        return res.status(400).json({ success: false, message: 'Order number is required' });
+      const rawParam = req.params.id || req.params.orderNumber;
+      if (!rawParam) {
+        return res.status(400).json({ success: false, message: 'Order ID or number is required' });
       }
 
-      const trimmed = orderNumber.trim();
-      const whereClause = isNaN(trimmed)
-        ? { order_number: { [Op.iLike]: trimmed } }
-        : {
-            [Op.or]: [
-              { id: trimmed },
-              { order_number: { [Op.iLike]: trimmed } },
-            ],
-          };
+      const trimmed = String(rawParam).trim();
+      const whereClause = {
+        [Op.or]: [
+          { id: { [Op.iLike]: trimmed } },
+          { order_number: { [Op.iLike]: trimmed } },
+        ],
+      };
 
       const order = await Order.findOne({
         where: whereClause,
@@ -332,18 +354,38 @@ class OrderController {
               {
                 model: Product,
                 as: 'product',
-                attributes: ['id', 'name_ar', 'name_en', 'slug', 'sku', 'stock_quantity'],
+                attributes: ['id', 'name_ar', 'name_en', 'slug', 'sku', 'stock_quantity', 'reserved_stock', 'original_price', 'sale_price'],
                 include: [
                   {
                     model: ProductImage,
                     as: 'images',
                     attributes: ['image_url', 'is_primary'],
                   },
+                  {
+                    model: Brand,
+                    as: 'brand',
+                    attributes: ['id', 'name_ar', 'name_en', 'slug'],
+                  },
+                  {
+                    model: Category,
+                    as: 'categories',
+                    attributes: ['id', 'name_ar', 'name_en', 'slug'],
+                    through: { attributes: [] },
+                  },
                 ],
+              },
+              {
+                model: Bundle,
+                as: 'bundle',
+                attributes: ['id', 'name_ar', 'name_en', 'slug', 'sku', 'image_url'],
               },
             ],
           },
-          { model: OrderTrackingLog, as: 'tracking_logs', order: [['created_at', 'ASC']] },
+          { model: OrderTrackingLog, as: 'tracking_logs' },
+        ],
+        order: [
+          [{ model: OrderItem, as: 'items' }, 'id', 'ASC'],
+          [{ model: OrderTrackingLog, as: 'tracking_logs' }, 'created_at', 'ASC'],
         ],
       });
 
@@ -371,6 +413,7 @@ class OrderController {
         customer_name,
         customer_phone,
         customer_phone_2,
+        customer_email,
         governorate,
         city,
         street_address,
@@ -380,7 +423,12 @@ class OrderController {
       } = req.body;
 
       const order = await Order.findOne({
-        where: { order_number: orderNumber },
+        where: {
+          [Op.or]: [
+            { id: { [Op.iLike]: orderNumber.trim() } },
+            { order_number: { [Op.iLike]: orderNumber.trim() } },
+          ],
+        },
         include: [{ model: OrderItem, as: 'items' }],
       });
 
@@ -399,6 +447,16 @@ class OrderController {
       if (customer_name && customer_name.trim()) order.customer_name = customer_name.trim();
       if (customer_phone && customer_phone.trim()) order.customer_phone = customer_phone.trim();
       if (customer_phone_2 !== undefined) order.customer_phone_2 = customer_phone_2 ? customer_phone_2.trim() : null;
+      if (customer_email !== undefined) {
+        const cleanMail = customer_email ? String(customer_email).trim().toLowerCase() : null;
+        if (cleanMail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanMail)) {
+          return res.status(400).json({
+            success: false,
+            message: 'يرجى إدخال بريد إلكتروني صحيح',
+          });
+        }
+        order.customer_email = cleanMail;
+      }
       if (governorate && governorate.trim()) order.governorate = governorate.trim();
       if (city && city.trim()) order.city = city.trim();
       if (street_address && street_address.trim()) order.street_address = street_address.trim();
@@ -460,7 +518,14 @@ class OrderController {
       const { orderNumber } = req.params;
       const { cancellation_reason } = req.body;
 
-      const order = await Order.findOne({ where: { order_number: orderNumber } });
+      const order = await Order.findOne({
+        where: {
+          [Op.or]: [
+            { id: { [Op.iLike]: orderNumber.trim() } },
+            { order_number: { [Op.iLike]: orderNumber.trim() } },
+          ],
+        },
+      });
       if (!order) {
         return res.status(404).json({ success: false, message: 'الطلب غير موجود' });
       }
@@ -550,6 +615,7 @@ class OrderController {
       if (search && search.trim()) {
         const q = `%${search.trim()}%`;
         whereClause[Op.or] = [
+          { id: { [Op.iLike]: q } },
           { order_number: { [Op.iLike]: q } },
           { customer_name: { [Op.iLike]: q } },
           { customer_phone: { [Op.iLike]: q } },
@@ -622,25 +688,82 @@ class OrderController {
   }
 
   /**
-   * Admin: Transition Order Status
+   * Admin: Transition Order Status (with Shipping Fee confirmation & Customer Email Receipt)
    * PATCH /api/v1/orders/:id/status
    */
   static async updateOrderStatus(req, res, next) {
     try {
       const { id } = req.params;
-      const { status, courier_name, tracking_waybill, cancellation_reason, internal_note } = req.body;
-
-      const updated = await OrderLifecycleService.transitionStatus(id, status, req.user || null, {
+      const {
+        status,
+        shipping_fee,
         courier_name,
         tracking_waybill,
         cancellation_reason,
-        internal_erp_note: internal_note,
+        internal_note,
+        customer_note,
+        customer_email,
+        order_report,
+      } = req.body;
+
+      // Require shipping_fee when moving to confirmed (hold), processing, shipped, or delivered
+      const statusesRequiringShipping = ['confirmed', 'processing', 'shipped', 'delivered'];
+      if (statusesRequiringShipping.includes(status)) {
+        if (shipping_fee === undefined || shipping_fee === null || String(shipping_fee).trim() === '' || isNaN(Number(shipping_fee)) || Number(shipping_fee) < 0) {
+          return res.status(400).json({
+            success: false,
+            message: 'يرجى إدخال قيمة مصاريف الشحن أولاً قبل نقل حالة الطلب',
+          });
+        }
+      }
+
+      const shipNoteText =
+        shipping_fee !== undefined && shipping_fee !== null && String(shipping_fee).trim() !== ''
+          ? `مصاريف الشحن المعتمدة: ${Number(shipping_fee).toLocaleString()} ج.م`
+          : '';
+      const combinedNoteAr = [customer_note || internal_note || '', shipNoteText]
+        .filter(Boolean)
+        .join(' — ');
+
+      const updated = await OrderLifecycleService.transitionStatus(id, status, req.user || null, {
+        shipping_fee,
+        courier_name,
+        tracking_waybill,
+        cancellation_reason,
+        customer_email,
+        order_report,
+        notes_ar: combinedNoteAr || undefined,
+        internal_erp_note: internal_note || customer_note || shipNoteText || null,
       });
+
+      // Fetch full order with items to send complete itemized receipt email
+      const fullOrder = await Order.findByPk(updated.id, {
+        include: [
+          {
+            model: OrderItem,
+            as: 'items',
+            include: [{ model: Product, as: 'product', attributes: ['id', 'name_ar', 'name_en', 'sku'] }],
+          },
+        ],
+      });
+
+      let emailResult = { success: false, skipped: true };
+      if (fullOrder && fullOrder.customer_email) {
+        emailResult = await EmailService.sendOrderStatusUpdateEmail(
+          fullOrder,
+          fullOrder.items || [],
+          status,
+          { customer_note: customer_note || order_report || '' }
+        );
+      }
 
       return res.status(200).json({
         success: true,
-        message: `تم تحديث حالة الطلب إلى ${status} بنجاح`,
-        data: updated,
+        email_sent: Boolean(emailResult?.success),
+        message: emailResult?.success
+          ? 'تم تحديث حالة الطلب ومصاريف الشحن وإرسال إيصال البريد الإلكتروني للعميل بنجاح'
+          : 'تم تحديث حالة الطلب ومصاريف الشحن بنجاح',
+        data: fullOrder || updated,
       });
     } catch (error) {
       next(error);
@@ -648,28 +771,41 @@ class OrderController {
   }
 
   /**
-   * Admin: Add Internal Comment / Note
+   * Admin: Add Internal Comment / Note / Report
    * POST /api/v1/orders/:id/comment
    */
   static async addComment(req, res, next) {
     try {
       const { id } = req.params;
-      const { comment } = req.body;
+      const { comment, save_as_report } = req.body;
 
       if (!comment || !comment.trim()) {
         return res.status(400).json({ success: false, message: 'نص التعليق مطلوب' });
       }
 
-      const order = await Order.findByPk(id);
+      const trimmedId = String(id || '').trim();
+      const order = await Order.findOne({
+        where: {
+          [Op.or]: [
+            { id: { [Op.iLike]: trimmedId } },
+            { order_number: { [Op.iLike]: trimmedId } },
+          ],
+        },
+      });
       if (!order) {
         return res.status(404).json({ success: false, message: 'الطلب غير موجود' });
+      }
+
+      if (save_as_report !== false) {
+        order.order_report = comment.trim();
+        await order.save();
       }
 
       const log = await OrderTrackingLog.create({
         order_id: order.id,
         from_status: order.order_status,
         to_status: order.order_status,
-        title_ar: 'ملاحظة إدارية داخلية',
+        title_ar: 'ملاحظة / تقرير إداري',
         title_en: 'Internal Admin Note',
         notes_ar: comment.trim(),
         notes_en: comment.trim(),
@@ -679,10 +815,252 @@ class OrderController {
 
       return res.status(201).json({
         success: true,
-        message: 'تم إضافة التعليق بنجاح',
+        message: 'تم حفظ التعليق والتقرير بنجاح',
         data: log,
       });
     } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Admin: Full Order Update (Payment, Shipping Fee, Address, Items Add/Edit/Remove)
+   * PATCH /api/v1/orders/:id/admin-update
+   */
+  static async adminUpdateOrder(req, res, next) {
+    const t = await sequelize.transaction();
+    try {
+      const { id } = req.params;
+      const trimmedId = String(id || '').trim();
+
+      const order = await Order.findOne({
+        where: {
+          [Op.or]: [
+            { id: { [Op.iLike]: trimmedId } },
+            { order_number: { [Op.iLike]: trimmedId } },
+          ],
+        },
+        include: [{ model: OrderItem, as: 'items' }],
+        transaction: t,
+      });
+
+      if (!order) {
+        await t.rollback();
+        return res.status(404).json({ success: false, message: 'الطلب غير موجود' });
+      }
+
+      const {
+        payment_status,
+        payment_method,
+        shipping_fee,
+        discount_amount,
+        order_report,
+        server_message,
+        courier_name,
+        tracking_waybill,
+        customer_name,
+        customer_phone,
+        customer_phone_2,
+        customer_email,
+        governorate,
+        city,
+        street_address,
+        landmark,
+        order_notes,
+        item_action, // 'add' | 'update' | 'remove'
+        order_item_id,
+        product_id,
+        quantity,
+        unit_price,
+      } = req.body;
+
+      const isPreShip = ['new', 'confirmed', 'processing'].includes(order.order_status);
+      let logNoteAr = null;
+
+      // 1. Handle Item Mutations (Add / Update / Remove)
+      if (item_action === 'add' && product_id) {
+        const addQty = Math.max(1, Number(quantity) || 1);
+        const product = await Product.findByPk(product_id, { transaction: t, lock: t.LOCK.UPDATE });
+        if (!product) {
+          await t.rollback();
+          return res.status(404).json({ success: false, message: 'المنتج المطلوب إضافته غير موجود' });
+        }
+
+        if (isPreShip) {
+          const ats = (product.stock_quantity || 0) - (product.reserved_stock || 0);
+          if (ats < addQty) {
+            await t.rollback();
+            return res.status(400).json({
+              success: false,
+              message: `المخزون المتاح للمنتج (${product.name_ar}) غير كافٍ. المتاح: ${ats}`,
+            });
+          }
+          await product.increment('reserved_stock', { by: addQty, transaction: t });
+        }
+
+        const effectivePrice =
+          unit_price !== undefined && unit_price !== ''
+            ? Number(unit_price)
+            : product.sale_price
+            ? Number(product.sale_price)
+            : Number(product.original_price);
+
+        const existingLine = order.items.find(
+          (it) => it.item_type === 'product' && String(it.product_id) === String(product.id)
+        );
+
+        if (existingLine) {
+          existingLine.quantity = Number(existingLine.quantity) + addQty;
+          existingLine.unit_price = effectivePrice;
+          existingLine.total_price = Number(existingLine.quantity) * effectivePrice;
+          await existingLine.save({ transaction: t });
+        } else {
+          await OrderItem.create(
+            {
+              order_id: order.id,
+              item_type: 'product',
+              product_id: product.id,
+              bundle_id: null,
+              item_name_snapshot_ar: product.name_ar,
+              item_name_snapshot_en: product.name_en,
+              sku_snapshot: product.sku,
+              unit_cost_snapshot: Number(product.cost_price) || 0,
+              unit_price: effectivePrice,
+              quantity: addQty,
+              total_price: effectivePrice * addQty,
+            },
+            { transaction: t }
+          );
+        }
+        logNoteAr = `تمت إضافة المنتج (${product.name_ar}) بعدد ${addQty} للطلب.`;
+      } else if (item_action === 'update' && order_item_id) {
+        const targetItem = order.items.find((it) => String(it.id) === String(order_item_id));
+        if (!targetItem) {
+          await t.rollback();
+          return res.status(404).json({ success: false, message: 'بند المنتج غير موجود في الطلب' });
+        }
+
+        const newQty = Math.max(1, Number(quantity) || targetItem.quantity);
+        const newPrice =
+          unit_price !== undefined && unit_price !== '' ? Number(unit_price) : Number(targetItem.unit_price);
+        const qtyDiff = newQty - Number(targetItem.quantity);
+
+        if (qtyDiff !== 0 && isPreShip && targetItem.product_id) {
+          const product = await Product.findByPk(targetItem.product_id, { transaction: t, lock: t.LOCK.UPDATE });
+          if (product) {
+            if (qtyDiff > 0) {
+              const ats = (product.stock_quantity || 0) - (product.reserved_stock || 0);
+              if (ats < qtyDiff) {
+                await t.rollback();
+                return res.status(400).json({
+                  success: false,
+                  message: `المخزون المتاح غير كافٍ لزيادة الكمية. المتاح الإضافي: ${ats}`,
+                });
+              }
+              await product.increment('reserved_stock', { by: qtyDiff, transaction: t });
+            } else {
+              await product.decrement('reserved_stock', { by: Math.min(product.reserved_stock || 0, Math.abs(qtyDiff)), transaction: t });
+            }
+          }
+        }
+
+        targetItem.quantity = newQty;
+        targetItem.unit_price = newPrice;
+        targetItem.total_price = newQty * newPrice;
+        await targetItem.save({ transaction: t });
+        logNoteAr = `تم تعديل بند (${targetItem.item_name_snapshot_ar}) إلى الكمية ${newQty} بسعر ${newPrice} ج.م.`;
+      } else if (item_action === 'remove' && order_item_id) {
+        if (order.items.length <= 1) {
+          await t.rollback();
+          return res.status(400).json({
+            success: false,
+            message: 'لا يمكن إزالة المنتج الوحيد في الطلب؛ يمكنك إلغاء الطلب بدلاً من ذلك أو إضافة منتج آخر أولاً.',
+          });
+        }
+        const targetItem = order.items.find((it) => String(it.id) === String(order_item_id));
+        if (!targetItem) {
+          await t.rollback();
+          return res.status(404).json({ success: false, message: 'بند المنتج غير موجود في الطلب' });
+        }
+
+        if (isPreShip && targetItem.product_id) {
+          const product = await Product.findByPk(targetItem.product_id, { transaction: t, lock: t.LOCK.UPDATE });
+          if (product) {
+            await product.decrement('reserved_stock', {
+              by: Math.min(product.reserved_stock || 0, Number(targetItem.quantity)),
+              transaction: t,
+            });
+          }
+        }
+
+        const removedName = targetItem.item_name_snapshot_ar;
+        await targetItem.destroy({ transaction: t });
+        logNoteAr = `تمت إزالة المنتج (${removedName}) من الطلب.`;
+      }
+
+      // 2. Update Direct Order Fields
+      if (payment_status) order.payment_status = payment_status;
+      if (payment_method) order.payment_method = payment_method;
+      if (shipping_fee !== undefined && shipping_fee !== '') order.shipping_fee = Math.max(0, Number(shipping_fee) || 0);
+      if (discount_amount !== undefined && discount_amount !== '') order.discount_amount = Math.max(0, Number(discount_amount) || 0);
+      if (order_report !== undefined) order.order_report = order_report ? String(order_report).trim() : null;
+      if (server_message !== undefined) order.server_message = server_message ? String(server_message).trim() : null;
+      if (courier_name !== undefined) order.courier_name = courier_name ? String(courier_name).trim() : null;
+      if (tracking_waybill !== undefined) order.tracking_waybill = tracking_waybill ? String(tracking_waybill).trim() : null;
+      if (customer_name && customer_name.trim()) order.customer_name = customer_name.trim();
+      if (customer_phone && customer_phone.trim()) order.customer_phone = customer_phone.trim();
+      if (customer_phone_2 !== undefined) order.customer_phone_2 = customer_phone_2 ? customer_phone_2.trim() : null;
+      if (customer_email !== undefined) order.customer_email = customer_email ? customer_email.trim() : null;
+      if (governorate && governorate.trim()) order.governorate = governorate.trim();
+      if (city && city.trim()) order.city = city.trim();
+      if (street_address && street_address.trim()) order.street_address = street_address.trim();
+      if (landmark !== undefined) order.landmark = landmark ? landmark.trim() : null;
+      if (order_notes !== undefined) order.order_notes = order_notes;
+
+      // 3. Recompute Totals from Fresh Items
+      const refreshedItems = await OrderItem.findAll({ where: { order_id: order.id }, transaction: t });
+      let recomputedSubtotal = 0;
+      let recomputedCost = 0;
+      for (const it of refreshedItems) {
+        recomputedSubtotal += Number(it.total_price || Number(it.unit_price) * Number(it.quantity));
+        recomputedCost += Number(it.unit_cost_snapshot || 0) * Number(it.quantity);
+      }
+
+      order.subtotal = recomputedSubtotal;
+      order.total_cost = recomputedCost;
+      order.total_amount = Math.max(
+        0,
+        recomputedSubtotal - Number(order.discount_amount || 0) + Number(order.shipping_fee || 0)
+      );
+
+      await order.save({ transaction: t });
+
+      await OrderTrackingLog.create(
+        {
+          order_id: order.id,
+          from_status: order.order_status,
+          to_status: order.order_status,
+          title_ar: item_action ? 'تعديل منتجات الطلب' : 'تحديث بيانات الدفع والشحن',
+          title_en: 'Admin Order Update',
+          notes_ar:
+            logNoteAr ||
+            `تم تحديث بيانات الطلب (الشحن: ${Number(order.shipping_fee).toLocaleString()} ج.م | حالة الدفع: ${order.payment_status}).`,
+          notes_en: 'Order updated by admin.',
+          internal_erp_note: 'Admin order update',
+          updated_by: req.user ? req.user.id : null,
+        },
+        { transaction: t }
+      );
+
+      await t.commit();
+
+      return res.status(200).json({
+        success: true,
+        message: 'تم تحديث تفاصيل الطلب بنجاح',
+        data: order,
+      });
+    } catch (error) {
+      await t.rollback();
       next(error);
     }
   }

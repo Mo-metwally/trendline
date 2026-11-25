@@ -10,6 +10,7 @@ import CategoryGrid from '@/src/components/homeComponents/CategoryGrid/CategoryG
 import ProductSlider from '@/src/components/homeComponents/ProductSlider/ProductSlider';
 import ServicesSlider from '@/src/components/homeComponents/ServicesSlider/ServicesSlider';
 import Footer from '@/src/components/common/Footer/Footer';
+import { BrandLogoFallback } from '@/src/components/common/GlobalBrandLoader/GlobalBrandLoader';
 import { useTrendlineLang } from '@/src/hooks/useTrendlineLang';
 import { getApiHost } from '@/src/utils/apiConfig';
 import './Home.scss';
@@ -80,6 +81,40 @@ function HomeContent() {
     };
   }, []);
 
+  // Auto smooth-scroll to #contact-section when arriving from "تواصل معنا" button on any page
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+
+    const shouldScroll =
+      window.location.hash === '#contact-section' ||
+      sessionStorage.getItem('tl_scroll_to_contact') === '1';
+
+    if (!shouldScroll) return undefined;
+
+    try {
+      sessionStorage.removeItem('tl_scroll_to_contact');
+    } catch (_err) {
+      // ignore
+    }
+
+    const scrollNow = () => {
+      const el = document.getElementById('contact-section');
+      if (el) {
+        const y = el.getBoundingClientRect().top + window.scrollY - 105;
+        window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+      }
+    };
+
+    // Scroll once after initial layout and once after dynamic home sliders/grids finish rendering
+    const t1 = setTimeout(scrollNow, 260);
+    const t2 = setTimeout(scrollNow, 750);
+
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, []);
+
   return (
     <div className="home-page-container" dir={isRtl ? 'rtl' : 'ltr'} suppressHydrationWarning>
       {/* 1. Glassmorphic Storefront Navbar */}
@@ -131,24 +166,7 @@ function HomeContent() {
 
 export default function HomePage() {
   return (
-    <Suspense
-      fallback={
-        <div
-          style={{
-            minHeight: '100vh',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            background: '#f8fafc',
-            fontFamily: 'Cairo, sans-serif',
-            fontWeight: 800,
-            color: '#1d4ed8',
-          }}
-        >
-          Trendline Systems...
-        </div>
-      }
-    >
+    <Suspense fallback={<BrandLogoFallback />}>
       <HomeContent />
     </Suspense>
   );

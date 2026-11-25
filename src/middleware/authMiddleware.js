@@ -1,65 +1,122 @@
 const jwt = require('jsonwebtoken');
+const { decode: decodeNextAuthJwt } = require('next-auth/jwt');
 const { AdminUser } = require('../models');
 
-const authMiddleware = async (req, res, next) => {
-  try {
-    let token = null;
-
-    // 1. Check Authorization Bearer header
-    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
-      token = req.headers.authorization.split(' ')[1];
-    }
-
-    // 2. Fallback to raw Cookie header if Authorization header is missing
-    if ((!token || token === 'undefined' || token === 'null') && req.headers.cookie) {
-      const match = req.headers.cookie.match(/(?:^|;\s*)(?:token|trendline_token)=([^;]+)/);
-      if (match) {
-        token = decodeURIComponent(match[1]);
+function parseCookieHeader(cookieHeader = '') {
+  const cookies = {};
+  if (!cookieHeader || typeof cookieHeader !== 'string') return cookies;
+  cookieHeader.split(';').forEach((pair) => {
+    const idx = pair.indexOf('=');
+    if (idx > -1) {
+      const key = pair.slice(0, idx).trim();
+      const val = pair.slice(idx + 1).trim();
+      try {
+        cookies[key] = decodeURIComponent(val);
+      } catch {
+        cookies[key] = val;
       }
     }
+  });
+  return cookies;
+}
 
-    // 3. Fallback to parsed req.cookies if available
-    if ((!token || token === 'undefined' || token === 'null') && req.cookies) {
-      token = req.cookies.token || req.cookies.trendline_token;
+const authMiddleware = async (req, res, next) => {
+  const jwtSecret =
+    process.env.JWT_SECRET_KEY ||
+    'super_secure_trendline_jwt_secret_key_2026_change_in_production';
+  const nextAuthSecret =
+    process.env.NEXTAUTH_SECRET || 'super_secure_nextauth_secret_key_2026';
+
+  const rawCookies = {
+    ...parseCookieHeader(req.headers.cookie),
+    ...(req.cookies || {}),
+  };
+
+  // 1. Collect candidate backend JWT tokens (Authorization Bearer + cookies)
+  const candidateTokens = [];
+  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
+    candidateTokens.push(req.headers.authorization.split(' ')[1]);
+  }
+  if (rawCookies.trendline_token) candidateTokens.push(rawCookies.trendline_token);
+  if (rawCookies.token) candidateTokens.push(rawCookies.token);
+
+  let lastJwtError = null;
+
+  for (const rawCandidate of candidateTokens) {
+    if (!rawCandidate) continue;
+    const cleaned = String(rawCandidate).replace(/^["']|["']$/g, '').trim();
+    if (!cleaned || cleaned === 'undefined' || cleaned === 'null') continue;
+
+    try {
+      const decoded = jwt.verify(cleaned, jwtSecret);
+      const admin = decoded.id
+        ? await AdminUser.findByPk(decoded.id, {
+            attributes: ['id', 'full_name', 'email', 'role', 'preferred_lang', 'is_active'],
+          })
+        : decoded.email
+        ? await AdminUser.findOne({
+            where: { email: String(decoded.email).toLowerCase().trim() },
+            attributes: ['id', 'full_name', 'email', 'role', 'preferred_lang', 'is_active'],
+          })
+        : null;
+
+      if (admin && admin.is_active) {
+        req.user = admin;
+        return next();
+      }
+    } catch (err) {
+      lastJwtError = err;
     }
+  }
 
-    // Clean quotes or spaces if any
-    if (token) {
-      token = token.replace(/^["']|["']$/g, '').trim();
-    }
+  // 2. Fallback: Verify NextAuth encrypted session cookie on unified same-origin requests
+  const nextAuthSessionCookie =
+    rawCookies['__Secure-next-auth.session-token'] ||
+    rawCookies['next-auth.session-token'];
 
-    if (!token || token === 'undefined' || token === 'null') {
-      return res.status(401).json({
-        success: false,
-        message: 'Authentication token is missing. Please log in.',
+  if (nextAuthSessionCookie) {
+    try {
+      const decodedSession = await decodeNextAuthJwt({
+        token: nextAuthSessionCookie,
+        secret: nextAuthSecret,
       });
+
+      if (decodedSession && (decodedSession.id || decodedSession.email)) {
+        let admin = null;
+        if (decodedSession.id) {
+          admin = await AdminUser.findByPk(decodedSession.id, {
+            attributes: ['id', 'full_name', 'email', 'role', 'preferred_lang', 'is_active'],
+          });
+        }
+        if (!admin && decodedSession.email) {
+          admin = await AdminUser.findOne({
+            where: { email: String(decodedSession.email).toLowerCase().trim() },
+            attributes: ['id', 'full_name', 'email', 'role', 'preferred_lang', 'is_active'],
+          });
+        }
+
+        if (admin && admin.is_active) {
+          req.user = admin;
+          return next();
+        }
+      }
+    } catch (sessionErr) {
+      lastJwtError = lastJwtError || sessionErr;
     }
+  }
 
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET_KEY || 'super_secure_trendline_jwt_secret_key_2026_change_in_production'
-    );
-
-    const admin = await AdminUser.findByPk(decoded.id, {
-      attributes: ['id', 'full_name', 'email', 'role', 'preferred_lang', 'is_active'],
-    });
-
-    if (!admin || !admin.is_active) {
-      return res.status(401).json({
-        success: false,
-        message: 'User account is invalid or deactivated.',
-      });
-    }
-
-    req.user = admin;
-    next();
-  } catch (error) {
+  if (candidateTokens.length === 0 && !nextAuthSessionCookie) {
     return res.status(401).json({
       success: false,
-      message: 'Invalid or expired session token.',
-      error: error.message,
+      message: 'Authentication token is missing. Please log in.',
     });
   }
+
+  return res.status(401).json({
+    success: false,
+    message: 'Invalid or expired session token.',
+    error: lastJwtError ? lastJwtError.message : 'Session expired',
+  });
 };
 
 module.exports = authMiddleware;

@@ -1,5 +1,6 @@
 import NextAuth, { NextAuthOptions } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
+import jwt from 'jsonwebtoken';
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -79,6 +80,31 @@ export const authOptions: NextAuthOptions = {
         token.preferred_lang = (user as any).preferred_lang;
         token.backendToken = (user as any).token;
       }
+
+      // Ensure backendToken stays valid whenever NextAuth sliding session is active
+      const jwtSecret =
+        process.env.JWT_SECRET_KEY ||
+        'super_secure_trendline_jwt_secret_key_2026_change_in_production';
+      let needsRefresh = !token.backendToken;
+      if (token.backendToken && typeof token.backendToken === 'string') {
+        try {
+          jwt.verify(token.backendToken, jwtSecret);
+        } catch {
+          needsRefresh = true;
+        }
+      }
+      if (needsRefresh && (token.id || token.email)) {
+        token.backendToken = jwt.sign(
+          {
+            id: token.id || 1,
+            email: token.email,
+            role: token.role || 'super_admin',
+          },
+          jwtSecret,
+          { expiresIn: (process.env.JWT_EXPIRE_TIME || '30d') as any }
+        );
+      }
+
       return token;
     },
     async session({ session, token }) {

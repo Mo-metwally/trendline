@@ -1,0 +1,282 @@
+/* ==========================================================================
+   TRENDLINE SYSTEMS — CALM WHITE ABOUT US PAGE (/about)
+   ========================================================================== */
+
+.about-page-wrapper {
+  min-height: 100vh;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+}
+
+.about-main-container {
+  max-width: 1280px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 30px 24px 70px;
+  flex: 1;
+  box-sizing: border-box;
+
+  @media (max-width: 768px) {
+    padding: 20px 16px 50px;
+  }
+
+  .about-breadcrumbs {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 22px;
+    font-size: 13.5px;
+    color: #64748b;
+
+    a {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #475569;
+      font-weight: 600;
+      text-decoration: none;
+
+      &:hover {
+        color: #0057C2;
+      }
+    }
+
+    .current {
+      color: #0f172a;
+      font-weight: 800;
+    }
+  }
+
+  /* Hero Story Card */
+  .about-hero-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 26px;
+    padding: 44px 42px;
+    margin-bottom: 28px;
+    box-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.05);
+
+    @media (max-width: 768px) {
+      padding: 28px 20px;
+      border-radius: 20px;
+    }
+
+    .eyebrow-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 14px;
+      border-radius: 999px;
+      background: #eff6ff;
+      border: 1px solid #dbeafe;
+      color: #0057C2;
+      font-size: 12px;
+      font-weight: 800;
+      margin-bottom: 14px;
+    }
+
+    h1 {
+      margin: 0 0 14px;
+      font-size: 2.05rem;
+      font-weight: 900;
+      color: #0f172a;
+      line-height: 1.3;
+      letter-spacing: -0.02em;
+
+      @media (max-width: 640px) {
+        font-size: 1.5rem;
+      }
+    }
+
+    .lead-paragraph {
+      margin: 0 0 28px;
+      font-size: 15px;
+      color: #475569;
+      line-height: 1.8;
+      max-width: 880px;
+    }
+
+    .about-stats-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      padding-top: 26px;
+      border-top: 1px solid #eef2f6;
+
+      @media (max-width: 900px) {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      @media (max-width: 480px) {
+        grid-template-columns: 1fr;
+      }
+
+      .stat-tile {
+        background: #f8fafc;
+        border: 1px solid #eef2f6;
+        border-radius: 16px;
+        padding: 18px 20px;
+
+        strong {
+          display: block;
+          font-size: 1.5rem;
+          font-weight: 900;
+          color: #0057C2;
+          margin-bottom: 4px;
+        }
+
+        span {
+          font-size: 13px;
+          font-weight: 700;
+          color: #475569;
+        }
+      }
+    }
+  }
+
+  /* Core Pillars 4-Card Grid */
+  .about-pillars-section {
+    margin-bottom: 28px;
+
+    .sec-title-block {
+      margin-bottom: 18px;
+
+      h2 {
+        margin: 0 0 4px;
+        font-size: 1.4rem;
+        font-weight: 900;
+        color: #0f172a;
+      }
+
+      p {
+        margin: 0;
+        font-size: 13.8px;
+        color: #64748b;
+      }
+    }
+
+    .pillars-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 18px;
+
+      @media (max-width: 768px) {
+        grid-template-columns: 1fr;
+      }
+
+      .pillar-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 20px;
+        padding: 26px;
+        display: flex;
+        align-items: flex-start;
+        gap: 16px;
+        transition: transform 0.2s ease, border-color 0.2s ease;
+
+        &:hover {
+          transform: translateY(-2px);
+          border-color: #bfdbfe;
+        }
+
+        .p-icon {
+          width: 46px;
+          height: 46px;
+          border-radius: 13px;
+          background: #eff6ff;
+          border: 1px solid #dbeafe;
+          color: #0057C2;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+
+        .p-body {
+          h3 {
+            margin: 0 0 6px;
+            font-size: 1.05rem;
+            font-weight: 800;
+            color: #0f172a;
+          }
+
+          p {
+            margin: 0;
+            font-size: 13.5px;
+            color: #64748b;
+            line-height: 1.65;
+          }
+        }
+      }
+    }
+  }
+
+  /* CTA Strip */
+  .about-cta-banner {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 22px;
+    padding: 28px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+
+    h3 {
+      margin: 0 0 4px;
+      font-size: 1.2rem;
+      font-weight: 900;
+      color: #0f172a;
+    }
+
+    p {
+      margin: 0;
+      font-size: 13.5px;
+      color: #64748b;
+    }
+
+    .cta-btns {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+
+      .btn-primary-cta,
+      .btn-secondary-cta {
+        height: 44px;
+        padding: 0 22px;
+        border-radius: 12px;
+        font-size: 13.5px;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        text-decoration: none;
+        transition: all 0.18s ease;
+      }
+
+      .btn-primary-cta {
+        background: #0057C2;
+        color: #ffffff;
+
+        &:hover {
+          background: #00469c;
+        }
+      }
+
+      .btn-secondary-cta {
+        background: #f8fafc;
+        border: 1px solid #cbd5e1;
+        color: #0f172a;
+
+        &:hover {
+          border-color: #0057C2;
+          color: #0057C2;
+        }
+      }
+    }
+  }
+}

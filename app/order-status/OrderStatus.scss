@@ -956,27 +956,13 @@
     background: #ffffff !important;
   }
 
-  .status-breadcrumbs,
-  .ref-actions,
-  .status-footer-actions-card,
-  nav,
-  footer {
+  .order-status-page-wrapper > nav,
+  .order-status-page-wrapper > header,
+  .order-status-page-wrapper > footer {
     display: none !important;
   }
 
   .order-status-page-wrapper {
     background: #ffffff !important;
-  }
-
-  .order-status-main-container {
-    max-width: 100% !important;
-    padding: 0 !important;
-  }
-
-  .confirmation-hero-card,
-  .details-col-card,
-  .ordered-items-stage-card {
-    border: 1px solid #cbd5e1 !important;
-    box-shadow: none !important;
   }
 }

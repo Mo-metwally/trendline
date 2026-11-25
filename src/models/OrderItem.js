@@ -8,7 +8,7 @@ const OrderItem = sequelize.define('OrderItem', {
     autoIncrement: true,
   },
   order_id: {
-    type: DataTypes.BIGINT,
+    type: DataTypes.STRING(50),
     allowNull: false,
     references: {
       model: 'orders',

@@ -698,11 +698,17 @@ class CmsController {
 
   static async validateCouponPublic(req, res, next) {
     try {
-      const { code, customer_phone, subtotal = 0 } = req.body;
+      const { code, customer_phone, customer_email, subtotal = 0, locale } = req.body;
+      const numericSubtotal = Number(subtotal || 0);
       const result = await FirstOrderDiscountService.validateAndApplyCoupon(
         code,
         customer_phone,
-        Number(subtotal || 0)
+        numericSubtotal,
+        {
+          locale: locale || req.locale || 'ar',
+          previewOnly: true,
+          email: customer_email || null,
+        }
       );
       if (!result.valid) {
         return res.status(400).json({
@@ -715,10 +721,17 @@ class CmsController {
         message: result.message,
         data: {
           code: result.coupon.code,
-          name_ar: result.coupon.name_ar || result.coupon.description_ar,
+          name_ar: result.coupon.name_ar || result.coupon.description_ar || result.coupon.code,
+          name_en: result.coupon.name_en || result.coupon.description_en || result.coupon.code,
           discount_type: result.coupon.discount_type,
           discount_value: Number(result.coupon.discount_value),
+          max_discount: result.coupon.max_discount !== null ? Number(result.coupon.max_discount) : null,
+          min_order_value: Number(result.coupon.min_order_value || 0),
+          first_order_only: Boolean(result.coupon.first_order_only),
+          per_user_limit: result.coupon.per_user_limit !== null ? Number(result.coupon.per_user_limit) : null,
+          pending_first_order_check: Boolean(result.pending_first_order_check),
           discount_amount: result.discount_amount,
+          final_subtotal: Math.max(0, Number((numericSubtotal - result.discount_amount).toFixed(2))),
         },
       });
     } catch (error) {

@@ -50,6 +50,7 @@ router.post('/:id/rma', OrderController.createRMA);
 // ================= Admin Management Endpoints =================
 router.get('/', flexibleAdminAuth, OrderController.listOrders);
 router.get('/:id', flexibleAdminAuth, OrderController.getOrderByNumber);
+router.patch('/:id/admin-update', flexibleAdminAuth, OrderController.adminUpdateOrder);
 router.patch('/:id/status', flexibleAdminAuth, OrderController.updateOrderStatus);
 router.post('/:id/comment', flexibleAdminAuth, OrderController.addComment);
 

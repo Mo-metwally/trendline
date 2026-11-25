@@ -13,7 +13,7 @@ const FinancialTransaction = sequelize.define('FinancialTransaction', {
     unique: true,
   },
   order_id: {
-    type: DataTypes.BIGINT,
+    type: DataTypes.STRING(50),
     allowNull: true,
     references: {
       model: 'orders',

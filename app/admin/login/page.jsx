@@ -58,14 +58,34 @@ export default function AdminLoginPage() {
     },
   }[lang];
 
-  // Reverse Protection: If already logged in, redirect to /admin
+  // Reverse Protection: If already logged in with a non-expired token, redirect to /admin
   useEffect(() => {
-    const token = document.cookie
-      .split('; ')
-      .find((row) => row.startsWith('token='))
-      ?.split('=')[1];
+    if (status === 'loading') return;
 
-    if (status === 'authenticated' || token || localStorage.getItem('trendline_admin_token')) {
+    const isJwtUnexpired = (tStr) => {
+      if (!tStr || tStr === 'undefined' || tStr === 'null') return false;
+      const parts = String(tStr).split('.');
+      if (parts.length !== 3) return false;
+      try {
+        const payload = JSON.parse(window.atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+        return !payload.exp || payload.exp * 1000 > Date.now() + 5000;
+      } catch {
+        return false;
+      }
+    };
+
+    const cookieToken = document.cookie
+      .split('; ')
+      .find((row) => row.startsWith('token=') || row.startsWith('trendline_token='))
+      ?.split('=')[1];
+    const localToken = localStorage.getItem('trendline_admin_token');
+
+    if (localToken && !isJwtUnexpired(localToken)) {
+      localStorage.removeItem('trendline_admin_token');
+      localStorage.removeItem('admin_token');
+    }
+
+    if (status === 'authenticated' || isJwtUnexpired(cookieToken) || isJwtUnexpired(localToken)) {
       router.replace('/admin');
     } else {
       setCheckingAuth(false);

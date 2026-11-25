@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import Navbar from '@/src/components/common/Navbar/Navbar';
 import Footer from '@/src/components/common/Footer/Footer';
+import AccountingInvoicePrint from '@/src/components/common/AccountingInvoicePrint/AccountingInvoicePrint';
 import useTrendlineLang, { formatLangHref } from '@/src/hooks/useTrendlineLang';
 import { getApiHost } from '@/src/utils/apiConfig';
 import {
@@ -96,7 +97,7 @@ function OrderStatusContent() {
     <div className="order-status-page-wrapper" dir={isRtl ? 'rtl' : 'ltr'}>
       <Navbar lang={lang} onToggleLang={setLang} />
 
-      <main className="order-status-main-container">
+      <main className={`order-status-main-container${isSuccess && order ? ' screen-only-order-view' : ''}`}>
         {/* Breadcrumb */}
         <nav className="status-breadcrumbs" aria-label="Breadcrumb">
           <Link href={formatLangHref('/', lang)} className="crumb-link">
@@ -288,6 +289,13 @@ function OrderStatusContent() {
                     </div>
                   )}
 
+                  {order?.customer_email && (
+                    <div className="info-row">
+                      <span className="row-label">{isRtl ? 'البريد الإلكتروني:' : 'E-mail:'}</span>
+                      <strong className="row-val" dir="ltr">{order.customer_email}</strong>
+                    </div>
+                  )}
+
                   <div className="info-row">
                     <span className="row-label">{isRtl ? 'المحافظة والمدينة:' : 'Governorate & City:'}</span>
                     <strong className="row-val">
@@ -380,7 +388,11 @@ function OrderStatusContent() {
 
                   {Number(order?.discount_amount || 0) > 0 && (
                     <div className="cost-row discount-row">
-                      <span>{isRtl ? 'الخصم المطبق (كوبون):' : 'Discount Applied:'}</span>
+                      <span>
+                        {isRtl
+                          ? `الخصم المطبق${order?.coupon_code ? ` (كوبون ${order.coupon_code})` : ''}:`
+                          : `Discount${order?.coupon_code ? ` (${order.coupon_code})` : ''}:`}
+                      </span>
                       <strong>- {Number(order.discount_amount).toLocaleString()} ج.م</strong>
                     </div>
                   )}
@@ -493,9 +505,11 @@ function OrderStatusContent() {
             </div>
           </div>
         )}
-      </main>
+        </main>
 
-      <Footer lang={lang} />
+        {isSuccess && order && <AccountingInvoicePrint order={order} lang={lang} />}
+
+        <Footer lang={lang} />
     </div>
   );
 }

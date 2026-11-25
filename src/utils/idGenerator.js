@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
 
 /**
  * Convert a zero-based integer to a bijective base-26 letter string (a-z, aa-zz, aaa...)
@@ -262,12 +263,73 @@ async function generateProductSku(models, categoryCode = 'GEN', transaction = nu
   return `${prefix}-${cleanCat}-${fallbackRand}`;
 }
 
+/**
+ * Generate a unique 6-character Order ID derived from a signed JWT signature
+ * Format: 6 uppercase alphanumeric characters (e.g., A86117, K94B21)
+ *
+ * @param {object} models - Sequelize models object { Order }
+ * @param {object} [transaction] - Optional Sequelize transaction
+ * @returns {Promise<string>} Unique 6-character JWT-derived Order ID
+ */
+async function generateOrderId(models, transaction = null) {
+  const { Order } = models;
+  const secret =
+    process.env.JWT_SECRET_KEY ||
+    'super_secure_trendline_jwt_secret_key_2026_change_in_production';
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+  for (let attempts = 0; attempts < 50; attempts++) {
+    const token = jwt.sign(
+      {
+        scope: 'order',
+        ts: Date.now(),
+        nonce: crypto.randomBytes(8).toString('hex'),
+        attempt: attempts,
+      },
+      secret,
+      { algorithm: 'HS256', noTimestamp: true }
+    );
+
+    const signature = token.split('.')[2] || '';
+    const cleanAlphaNum = signature.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+
+    // Ensure first character is a letter (like A86117) and total length is exactly 6 characters
+    const firstLetterMatch = cleanAlphaNum.match(/[A-Z]/);
+    const leadChar = firstLetterMatch
+      ? firstLetterMatch[0]
+      : letters[crypto.randomInt(0, letters.length)];
+    const restChars = cleanAlphaNum.replace(leadChar, '').slice(0, 5);
+    const candidateId = `${leadChar}${restChars}`.padEnd(6, '9').slice(0, 6);
+
+    const existingById = await Order.findByPk(candidateId, {
+      attributes: ['id'],
+      transaction,
+    });
+    const existingByNum = await Order.findOne({
+      where: { order_number: candidateId },
+      attributes: ['id'],
+      transaction,
+    });
+
+    if (!existingById && !existingByNum) {
+      return candidateId;
+    }
+  }
+
+  return `${letters[crypto.randomInt(0, letters.length)]}${crypto
+    .randomBytes(3)
+    .toString('hex')
+    .toUpperCase()
+    .slice(0, 5)}`;
+}
+
 module.exports = {
   indexToLetterId,
   letterIdToIndex,
   generateCategoryId,
   generateProductId,
   generateBundleId,
+  generateOrderId,
   calculateEAN13CheckDigit,
   generateProductBarcodeEAN13,
   generateProductSku,

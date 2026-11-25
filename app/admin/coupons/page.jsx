@@ -118,25 +118,55 @@ export default function AdminCouponsPage() {
     setMounted(true);
   }, []);
 
-  // Ensure valid JWT token for Admin API mutations
-  const ensureAuthToken = async () => {
-    if (typeof window === 'undefined') return '';
-    let token =
-      localStorage.getItem('trendline_admin_token') ||
-      localStorage.getItem('admin_token') ||
-      '';
-    if (token) return token;
+  // Check if a client JWT string is syntactically valid and not expired
+  const isClientJwtValid = (tokenStr) => {
+    if (!tokenStr || typeof tokenStr !== 'string' || tokenStr === 'undefined' || tokenStr === 'null') {
+      return false;
+    }
+    const parts = tokenStr.split('.');
+    if (parts.length !== 3) return false;
+    try {
+      const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const payload = JSON.parse(window.atob(base64));
+      if (payload.exp && payload.exp * 1000 <= Date.now() + 10000) {
+        return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
-    if (session?.accessToken) {
-      localStorage.setItem('trendline_admin_token', session.accessToken);
-      return session.accessToken;
+  const clearStaleClientTokens = () => {
+    if (typeof window === 'undefined') return;
+    localStorage.removeItem('trendline_admin_token');
+    localStorage.removeItem('admin_token');
+  };
+
+  // Ensure valid JWT token for Admin API mutations
+  const ensureAuthToken = async (forceRefresh = false) => {
+    if (typeof window === 'undefined') return '';
+
+    if (!forceRefresh) {
+      const storedToken =
+        localStorage.getItem('trendline_admin_token') ||
+        localStorage.getItem('admin_token') ||
+        '';
+      if (isClientJwtValid(storedToken)) {
+        return storedToken;
+      }
+      if (storedToken) {
+        clearStaleClientTokens();
+      }
+    } else {
+      clearStaleClientTokens();
     }
 
     try {
-      const res = await fetch('/api/auth/token');
+      const res = await fetch('/api/auth/token', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
-        if (data?.token) {
+        if (data?.token && isClientJwtValid(data.token)) {
           localStorage.setItem('trendline_admin_token', data.token);
           return data.token;
         }
@@ -145,18 +175,50 @@ export default function AdminCouponsPage() {
       // ignore
     }
 
-    try {
-      const res = await fetch('/api/auth/session');
-      const sData = await res.json();
-      if (sData?.accessToken) {
-        localStorage.setItem('trendline_admin_token', sData.accessToken);
-        return sData.accessToken;
-      }
-    } catch (e) {
-      // ignore
+    const sessionToken = session?.user?.backendToken || session?.accessToken;
+    if (isClientJwtValid(sessionToken)) {
+      localStorage.setItem('trendline_admin_token', sessionToken);
+      return sessionToken;
     }
 
     return '';
+  };
+
+  // Perform authenticated admin request with automatic token refresh retry on 401
+  const authedAdminFetch = async (url, options = {}) => {
+    let token = await ensureAuthToken(false);
+    let res = await fetch(url, {
+      ...options,
+      credentials: 'include',
+      headers: {
+        ...(options.headers || {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+
+    if (res.status === 401) {
+      token = await ensureAuthToken(true);
+      if (token) {
+        res = await fetch(url, {
+          ...options,
+          credentials: 'include',
+          headers: {
+            ...(options.headers || {}),
+            Authorization: `Bearer ${token}`,
+          },
+        });
+      }
+    }
+
+    if (res.status === 401) {
+      clearStaleClientTokens();
+      document.cookie = 'token=; path=/; max-age=0';
+      document.cookie = 'trendline_token=; path=/; max-age=0';
+      toast.error('انتهت صلاحية جلسة الإدارة، يرجى تسجيل الدخول مجدداً');
+      router.push('/admin/login');
+    }
+
+    return res;
   };
 
   useEffect(() => {
@@ -447,14 +509,14 @@ export default function AdminCouponsPage() {
         is_active: Boolean(formData.is_active),
       };
 
-      const res = await fetch(url, {
+      const res = await authedAdminFetch(url, {
         method: isEdit ? 'PUT' : 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify(payload),
       });
+      if (res.status === 401) return;
 
       const json = await res.json();
       if (!res.ok || !json.success) {
@@ -478,17 +540,17 @@ export default function AdminCouponsPage() {
     try {
       const apiHost = getApiHost();
       const token = await ensureAuthToken();
-      const res = await fetch(
+      const res = await authedAdminFetch(
         `${apiHost}/api/v1/cms/coupons/${encodeURIComponent(coupon.id)}/toggle`,
         {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
           body: JSON.stringify({ is_active: !coupon.is_active }),
         }
       );
+      if (res.status === 401) return;
       const json = await res.json();
       if (res.ok && json.success) {
         toast.success(
@@ -510,14 +572,13 @@ export default function AdminCouponsPage() {
     }
     try {
       const apiHost = getApiHost();
-      const token = await ensureAuthToken();
-      const res = await fetch(
+      const res = await authedAdminFetch(
         `${apiHost}/api/v1/cms/coupons/${encodeURIComponent(coupon.id)}`,
         {
           method: 'DELETE',
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
         }
       );
+      if (res.status === 401) return;
       const json = await res.json();
       if (res.ok && json.success) {
         toast.success('تم حذف الكوبون بنجاح');

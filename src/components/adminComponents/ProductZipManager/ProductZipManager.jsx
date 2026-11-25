@@ -1,13 +1,16 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import JSZip from 'jszip';
+import { formatFactory, formatBytes } from '@/src/utils/formatFactory';
 import {
   FaFileZipper,
   FaFileCsv,
   FaUpload,
   FaDownload,
   FaImage,
+  FaVideo,
   FaFileArrowDown,
   FaCircleCheck,
   FaTriangleExclamation,
@@ -15,16 +18,18 @@ import {
   FaXmark,
   FaCheck,
   FaSpinner,
-  FaBoxesStacked,
-  FaLayerGroup,
-  FaArrowRight,
   FaMagnifyingGlass,
-  FaEye,
+  FaBookOpen,
+  FaArrowUpRightFromSquare,
+  FaCompress,
+  FaFolderTree,
+  FaListCheck,
 } from 'react-icons/fa6';
 import './ProductZipManager.scss';
 
 // Robust CSV Parser (Handles quotes, internal commas, multi-line values, and UTF-8 BOM)
-function parseCSV(text) {
+export function parseCSV(text) {
+  if (!text) return [];
   if (text.charCodeAt(0) === 0xFEFF) {
     text = text.slice(1);
   }
@@ -62,8 +67,7 @@ function parseCSV(text) {
   return lines;
 }
 
-// Convert data to escaped CSV row
-function toCSVRow(arr) {
+export function toCSVRow(arr) {
   return arr
     .map((val) => {
       if (val === null || val === undefined) return '""';
@@ -71,6 +75,279 @@ function toCSVRow(arr) {
       return `"${str}"`;
     })
     .join(',');
+}
+
+const MIME_BY_EXT = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  bmp: 'image/bmp',
+  mp4: 'video/mp4',
+  webm: 'video/webm',
+  mov: 'video/quicktime',
+  m4v: 'video/mp4',
+  mkv: 'video/x-matroska',
+  avi: 'video/x-msvideo',
+};
+
+/**
+ * Parse simplified human-friendly Dynamic Bilingual Specifications from CSV cells:
+ * Supports:
+ * 1) Paired `specs_ar` ("المعالج: Core i7 | الرام: 16 جيجا") + `specs_en` ("CPU: Core i7 | RAM: 16GB")
+ * 2) Combined single column `specs` ("المعالج=Core i7 :: CPU=Core i7 | الرام=16GB :: RAM=16GB")
+ * 3) Dynamic extra columns `spec_1_ar`, `spec_1_en`, `spec_2_ar`...
+ * 4) JSON fallback if exported as JSON array
+ */
+export function parseSimplifiedSpecs(specsArRaw = '', specsEnRaw = '', dynamicPairs = []) {
+  const trimmedAr = String(specsArRaw || '').trim();
+  const trimmedEn = String(specsEnRaw || '').trim();
+
+  // JSON array fallback
+  if (trimmedAr.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmedAr);
+      if (Array.isArray(parsed)) {
+        return parsed
+          .map((s) => ({
+            key_ar: String(s.key_ar || s.key || '').trim(),
+            key_en: String(s.key_en || s.key_ar || s.key || '').trim(),
+            value_ar: String(s.value_ar || s.value || '').trim(),
+            value_en: String(s.value_en || s.value_ar || s.value || '').trim(),
+            key: String(s.key_ar || s.key || '').trim(),
+            value: String(s.value_ar || s.value || '').trim(),
+          }))
+          .filter((s) => s.key_ar && s.value_ar);
+      }
+    } catch (e) {
+      // fall through to human-readable parser
+    }
+  }
+
+  const splitEntries = (str) =>
+    String(str || '')
+      .split(/\||\r?\n|؛/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+  const splitKeyVal = (pairStr) => {
+    const sepMatch = pairStr.match(/[:=]/);
+    if (!sepMatch) return { k: pairStr.trim(), v: '-' };
+    const idx = sepMatch.index;
+    return {
+      k: pairStr.slice(0, idx).trim(),
+      v: pairStr.slice(idx + 1).trim(),
+    };
+  };
+
+  const arParts = splitEntries(trimmedAr);
+  const enParts = splitEntries(trimmedEn);
+  const maxLen = Math.max(arParts.length, enParts.length);
+  const result = [];
+
+  for (let i = 0; i < maxLen; i++) {
+    const rawAr = arParts[i] || '';
+    const rawEn = enParts[i] || '';
+
+    // Check inline "::" bilingual notation inside single cell e.g. "اللون: أسود :: Color: Black"
+    if (rawAr.includes('::') && !rawEn) {
+      const [arHalf, enHalf] = rawAr.split('::').map((s) => s.trim());
+      const arKV = splitKeyVal(arHalf);
+      const enKV = enHalf ? splitKeyVal(enHalf) : arKV;
+      if (arKV.k) {
+        result.push({
+          key_ar: arKV.k,
+          value_ar: arKV.v,
+          key_en: enKV.k || arKV.k,
+          value_en: enKV.v || arKV.v,
+          key: arKV.k,
+          value: arKV.v,
+        });
+      }
+      continue;
+    }
+
+    const arKV = rawAr ? splitKeyVal(rawAr) : null;
+    const enKV = rawEn ? splitKeyVal(rawEn) : null;
+    const keyAr = arKV?.k || enKV?.k || '';
+    const valAr = arKV?.v || enKV?.v || '';
+    const keyEn = enKV?.k || arKV?.k || '';
+    const valEn = enKV?.v || arKV?.v || '';
+
+    if (keyAr) {
+      result.push({
+        key_ar: keyAr,
+        value_ar: valAr,
+        key_en: keyEn,
+        value_en: valEn,
+        key: keyAr,
+        value: valAr,
+      });
+    }
+  }
+
+  // Append any extra dynamic columns (spec_1_ar / spec_1_en ...)
+  for (const dyn of dynamicPairs) {
+    if (!dyn.ar && !dyn.en) continue;
+    const arKV = dyn.ar ? splitKeyVal(dyn.ar) : null;
+    const enKV = dyn.en ? splitKeyVal(dyn.en) : null;
+    const keyAr = arKV?.k || enKV?.k || '';
+    if (keyAr) {
+      result.push({
+        key_ar: keyAr,
+        value_ar: arKV?.v || enKV?.v || '',
+        key_en: enKV?.k || keyAr,
+        value_en: enKV?.v || arKV?.v || '',
+        key: keyAr,
+        value: arKV?.v || enKV?.v || '',
+      });
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Generate a ready-to-use Sample Starter ZIP following the exact numbered folder specification:
+ * - products.csv (Bilingual AR/EN + Parent Category + Subcategories + Dynamic Specs + Optional ID/SKU/Barcode)
+ * - images/1/C1.png, C2.png
+ * - images/2/C1.png, C2.png
+ */
+export async function generateStandardSampleZip(categories = []) {
+  const sampleZip = new JSZip();
+
+  const csvHeaders = [
+    'folder_number',
+    'name_ar',
+    'name_en',
+    'parent_category',
+    'subcategories',
+    'brand',
+    'original_price',
+    'sale_price',
+    'cost_price',
+    'stock_quantity',
+    'specs_ar',
+    'specs_en',
+    'short_desc_ar',
+    'short_desc_en',
+    'description_ar',
+    'description_en',
+    'sku',
+    'barcode',
+    'id',
+  ];
+
+  const parentCat1 = categories.find((c) => !c.parent_id)?.name_ar || 'أجهزة كهربائية';
+  const parentCat2 = categories.filter((c) => !c.parent_id)?.[1]?.name_ar || 'أنظمة الشبكات والأمان';
+
+  const sampleRows = [
+    [
+      '1',
+      'شاشة ذكية 55 بوصة 4K UHD HDR10+',
+      'Smart TV 55 Inch 4K UHD HDR10+',
+      parentCat1,
+      'شاشات ذكية | أجهزة العرض المنزلي',
+      'Samsung',
+      '24500',
+      '21900',
+      '18800',
+      '15',
+      'حجم الشاشة: 55 بوصة | الدقة: 4K Ultra HD | معدل التحديث: 120 هرتز | الضمان: سنتان شامل',
+      'Screen Size: 55 Inch | Resolution: 4K Ultra HD | Refresh Rate: 120Hz | Warranty: 2 Years',
+      'شاشة ذكية فائقة الوضوح بتقنية Crystal 4K ونظام تشغيل ذكي متكامل',
+      'Ultra-clear 4K Smart TV with HDR10+ and built-in streaming ecosystem',
+      'تتميز الشاشة بمعالج رباعي النواة وتصميم نحيف بدون حواف مع صوت محيطي Dolby Atmos.',
+      'Powered by a quad-core 4K processor, bezel-less design, and immersive Dolby Atmos sound.',
+      '', // Optional SKU — auto-generated!
+      '', // Optional EAN-13 Barcode — auto-generated!
+      '', // Optional ID — auto-generated!
+    ],
+    [
+      '2',
+      'راوتر وايرلس احترافي Wi-Fi 6 AX3000 ثنائي النطاق',
+      'Dual-Band Wi-Fi 6 AX3000 Gigabit Router',
+      parentCat2,
+      'راوترات | مقويات إشارة',
+      'TP-Link',
+      '3850',
+      '3490',
+      '2750',
+      '30',
+      'السرعة القصوى: 3000 ميجابت/ث | الهوائيات: 4 هوائيات خارجية | المنافذ: 4 منافذ جيجابت | الأمان: WPA3',
+      'Max Speed: 3000 Mbps | Antennas: 4 High-Gain | Ports: 4x Gigabit LAN | Security: WPA3',
+      'راوتر الجيل السادس فائق السرعة لتغطية المساحات الواسعة والألعاب السحابية',
+      'Next-gen Wi-Fi 6 Gigabit router engineered for low-latency gaming and wide coverage',
+      'يدعم توصيل أكثر من 64 جهازاً في نفس الوقت بكفاءة عالية وتقنية OFDMA و MU-MIMO.',
+      'Supports 64+ simultaneous devices seamlessly with OFDMA and MU-MIMO technology.',
+      '', // Optional SKU
+      '', // Optional Barcode
+      '', // Optional ID
+    ],
+  ];
+
+  const csvString = '\uFEFF' + [toCSVRow(csvHeaders), ...sampleRows.map(toCSVRow)].join('\r\n');
+  sampleZip.file('products.csv', csvString);
+
+  // Create real PNG blobs via Canvas so formatFactory converts them to WebP smoothly
+  const createSamplePngBlob = (title, sub, badge, accentHex) =>
+    new Promise((resolve) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 900;
+      canvas.height = 900;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 900, 900);
+      grad.addColorStop(0, '#061228');
+      grad.addColorStop(1, '#0b224c');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 900, 900);
+
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(40, 40, 820, 820);
+
+      ctx.fillStyle = accentHex;
+      ctx.beginPath();
+      ctx.arc(450, 320, 115, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 46px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText(badge, 450, 336);
+
+      ctx.font = 'bold 38px Arial';
+      ctx.fillText(title, 450, 540);
+
+      ctx.fillStyle = '#93c5fd';
+      ctx.font = '28px Arial';
+      ctx.fillText(sub, 450, 600);
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = '22px Arial';
+      ctx.fillText('Trendline Tech — Numbered Folder Sample', 450, 760);
+
+      canvas.toBlob((blob) => resolve(blob), 'image/png');
+    });
+
+  const imagesRoot = sampleZip.folder('images');
+  const folder1 = imagesRoot.folder('1');
+  const folder2 = imagesRoot.folder('2');
+
+  const [p1c1, p1c2, p2c1, p2c2] = await Promise.all([
+    createSamplePngBlob('Smart TV 55" 4K UHD', 'Cover Photo (C1)', 'C1', '#0057C2'),
+    createSamplePngBlob('Smart TV 55" — Side Angle', 'Gallery Photo (C2)', 'C2', '#0284c7'),
+    createSamplePngBlob('Wi-Fi 6 AX3000 Router', 'Cover Photo (C1)', 'C1', '#059669'),
+    createSamplePngBlob('AX3000 Gigabit Ports', 'Gallery Photo (C2)', 'C2', '#10b981'),
+  ]);
+
+  if (p1c1) folder1.file('C1.png', p1c1);
+  if (p1c2) folder1.file('C2.png', p1c2);
+  if (p2c1) folder2.file('C1.png', p2c1);
+  if (p2c2) folder2.file('C2.png', p2c2);
+
+  return sampleZip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
 }
 
 export default function ProductZipManager({
@@ -89,9 +366,7 @@ export default function ProductZipManager({
   const isRtl = lang === 'ar';
   const fileInputRef = useRef(null);
 
-  // ---------------------------------------------------------------------------
   // IMPORT STATE
-  // ---------------------------------------------------------------------------
   const [isDragging, setIsDragging] = useState(false);
   const [parsingZip, setParsingZip] = useState(false);
   const [parsingStep, setParsingStep] = useState('');
@@ -100,124 +375,59 @@ export default function ProductZipManager({
   const [parsedProducts, setParsedProducts] = useState(null);
   const [filterTab, setFilterTab] = useState('all'); // all | ready | issues
   const [searchPreview, setSearchPreview] = useState('');
-  const [savingProgress, setSavingProgress] = useState(null); // { current, total, percentage }
+  const [savingProgress, setSavingProgress] = useState(null); // { current, total, message }
   const [zoomImage, setZoomImage] = useState(null);
 
-  // ---------------------------------------------------------------------------
   // EXPORT STATE
-  // ---------------------------------------------------------------------------
-  const [exportScope, setExportScope] = useState('all'); // all | selected | category
+  const [exportScope, setExportScope] = useState('all');
   const [exportCategoryId, setExportCategoryId] = useState('');
   const [exporting, setExporting] = useState(false);
-  const [exportProgress, setExportProgress] = useState(null); // { message, percentage }
+  const [exportProgress, setExportProgress] = useState(null);
 
-  // Clean object URLs on unmount or reset
   useEffect(() => {
     return () => {
       if (parsedProducts) {
         parsedProducts.forEach((p) => {
           if (p.previewUrl) URL.revokeObjectURL(p.previewUrl);
+          (p.processedImages || []).forEach((im) => {
+            if (im.previewUrl) URL.revokeObjectURL(im.previewUrl);
+          });
+          (p.processedVideos || []).forEach((vd) => {
+            if (vd.previewUrl) URL.revokeObjectURL(vd.previewUrl);
+          });
         });
       }
     };
   }, [parsedProducts]);
 
-  // Auth helper
-  const getAuthToken = () => {
+  const ensureValidToken = async () => {
     if (typeof window === 'undefined') return '';
-    let token = localStorage.getItem('trendline_admin_token');
-    if (token && token !== 'undefined' && token !== 'null') return token;
-    const cookieToken = document.cookie
-      .split('; ')
-      .find((row) => row.startsWith('token=') || row.startsWith('trendline_token='));
-    if (cookieToken) return decodeURIComponent(cookieToken.split('=')[1]);
+    try {
+      const res = await fetch('/api/auth/token');
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.token) {
+          localStorage.setItem('trendline_admin_token', data.token);
+          return data.token;
+        }
+      }
+    } catch (e) {}
+    const local = localStorage.getItem('trendline_admin_token');
+    if (local && local !== 'undefined' && local !== 'null') return local;
     return '';
   };
 
   // ---------------------------------------------------------------------------
-  // 1. GENERATE SAMPLE ZIP TEMPLATE (Immediate download for testing)
+  // 1. DOWNLOAD SAMPLE TEMPLATE ZIP (images/1/C1, C2 + images/2/C1, C2)
   // ---------------------------------------------------------------------------
   const handleDownloadSampleTemplate = async () => {
     try {
-      showToast(isRtl ? 'جاري تجهيز وتحميل القالب التجريبي...' : 'Generating sample ZIP...');
-      const sampleZip = new JSZip();
-
-      // Sample CSV Header & Rows
-      const csvHeaders = [
-        'name_ar',
-        'name_en',
-        'category',
-        'brand',
-        'original_price',
-        'sale_price',
-        'cost_price',
-        'stock_quantity',
-        'sku',
-        'barcode',
-        'image',
-        'short_desc_ar',
-        'description_ar',
-      ];
-
-      const sampleRows = [
-        [
-          'كارت شاشة RTX 4070 Ti Super 16GB Gaming OC',
-          'GeForce RTX 4070 Ti Super 16GB Gaming OC',
-          categories[0]?.name_ar || 'كروت شاشة',
-          'Gigabyte',
-          '42500',
-          '39900',
-          '36000',
-          '12',
-          'GPU-4070TI-OC',
-          '6221234567890',
-          'images/sample_gpu.png',
-          'أقوى كارت شاشة للألعاب بدقة 2K و 4K ومونتاج الفيديو',
-          'كارت شاشة احترافي مزود بذاكرة 16GB GDDR6X ونظام تبريد ثلاثي فائق الهدوء',
-        ],
-        [
-          'شاشة ألعاب قيمنق 27 بوصة 180Hz 1ms Fast IPS',
-          'Gaming Monitor 27 inch 180Hz 1ms Fast IPS',
-          categories[1]?.name_ar || 'شاشات',
-          'Samsung',
-          '8900',
-          '7990',
-          '7100',
-          '20',
-          'MON-27-180HZ',
-          '6221234567891',
-          'images/sample_monitor.png',
-          'شاشة احترافية فائقة السرعة للألعاب التنافسية',
-          'لوحة Fast IPS بدقة QHD ومعدل تحديث 180Hz مع دعم HDR10 و FreeSync Premium',
-        ],
-      ];
-
-      const csvString = '\uFEFF' + [toCSVRow(csvHeaders), ...sampleRows.map(toCSVRow)].join('\r\n');
-      sampleZip.file('products.csv', csvString);
-
-      // Create SVG placeholder images and add to images/ folder
-      const imgFolder = sampleZip.folder('images');
-
-      const createSvgBadge = (title, subtitle, color) => `
-        <svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
-          <rect width="600" height="600" fill="#0f172a" rx="30"/>
-          <circle cx="300" cy="240" r="140" fill="${color}" fill-opacity="0.15" stroke="${color}" stroke-width="4"/>
-          <path d="M250 200 L350 200 L300 290 Z" fill="${color}"/>
-          <text x="300" y="420" font-family="Arial, sans-serif" font-size="28" font-weight="bold" fill="#ffffff" text-anchor="middle">${title}</text>
-          <text x="300" y="460" font-family="Arial, sans-serif" font-size="20" fill="#94a3b8" text-anchor="middle">${subtitle}</text>
-          <text x="300" y="520" font-family="Arial, sans-serif" font-size="16" fill="#38bdf8" text-anchor="middle">Trendline Systems Sample Image</text>
-        </svg>
-      `;
-
-      imgFolder.file('sample_gpu.png', createSvgBadge('RTX 4070 Ti Super', '16GB GDDR6X Gaming OC', '#38bdf8'));
-      imgFolder.file('sample_monitor.png', createSvgBadge('Gaming Monitor 27"', '180Hz Fast IPS QHD', '#10b981'));
-
-      // Generate & Download ZIP
-      const blob = await sampleZip.generateAsync({ type: 'blob' });
+      showToast(isRtl ? 'جاري تجهيز القالب القياسي المرقّم (images/1/C1, C2)...' : 'Generating numbered sample ZIP...');
+      const blob = await generateStandardSampleZip(categories);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `trendline_products_sample_template.zip`;
+      a.download = 'trendline_numbered_import_template.zip';
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -225,12 +435,12 @@ export default function ProductZipManager({
       showToast(isRtl ? 'تم تحميل القالب التجريبي بنجاح!' : 'Sample template downloaded!');
     } catch (err) {
       console.error('Sample ZIP error:', err);
-      showToast(isRtl ? 'حدث خطأ أثناء إنشاء القالب' : 'Failed to generate sample');
+      showToast(isRtl ? 'حدث خطأ أثناء تجهيز القالب' : 'Failed to generate sample');
     }
   };
 
   // ---------------------------------------------------------------------------
-  // 2. PROCESS IMPORTED ZIP FILE
+  // 2. PARSE ZIP + NUMBERED FOLDERS (images/1/C1, C2...) + RUN formatFactory
   // ---------------------------------------------------------------------------
   const handleZipFile = async (file) => {
     if (!file) return;
@@ -240,50 +450,76 @@ export default function ProductZipManager({
     }
 
     setParsingZip(true);
-    setParsingStep(isRtl ? 'قراءة أرشيف الـ ZIP وفك الضغط...' : 'Reading ZIP archive...');
+    setParsingStep(isRtl ? 'جاري فك ضغط أرشيف الـ ZIP وقراءة الهيكلة...' : 'Extracting ZIP archive...');
     setZipFileName(file.name);
     setZipFileSize((file.size / (1024 * 1024)).toFixed(2) + ' MB');
 
     try {
       const zip = await JSZip.loadAsync(file);
 
-      // Step A: Find the CSV file
-      setParsingStep(isRtl ? 'البحث عن ملف CSV داخل الأرشيف...' : 'Locating CSV file...');
+      // Locate CSV
       const csvEntry = Object.values(zip.files).find(
-        (f) => !f.dir && f.name.toLowerCase().endsWith('.csv')
+        (f) => !f.dir && f.name.toLowerCase().endsWith('.csv') && !f.name.includes('__MACOSX')
       );
 
       if (!csvEntry) {
-        showToast(isRtl ? 'خطأ: لم يتم العثور على أي ملف .csv داخل ملف الـ ZIP' : 'Error: No .csv file found in ZIP');
+        showToast(isRtl ? 'خطأ: لم يتم العثور على ملف .csv داخل الأرشيف' : 'Error: No .csv file found in ZIP');
         setParsingZip(false);
         return;
       }
 
-      // Step B: Index all image files inside the ZIP
-      setParsingStep(isRtl ? 'فهرسة مجلد الصور والملفات المرفقة...' : 'Indexing images...');
-      const imageFiles = {};
-      const allFiles = Object.values(zip.files);
-      for (const entry of allFiles) {
-        if (!entry.dir && /\.(jpg|jpeg|png|webp|svg|gif)$/i.test(entry.name)) {
-          // Normalize paths: both full path (images/pic.jpg) and base name (pic.jpg)
-          const baseName = entry.name.split('/').pop().toLowerCase();
-          imageFiles[entry.name.toLowerCase()] = entry;
-          imageFiles[baseName] = entry;
+      // Index numbered folders inside images/ (e.g., images/1/C1.jpg, images/2/C1.png, C2.mp4)
+      // Also keep flat fallback lookup for legacy exports
+      const numberedFoldersMap = {}; // { "1": [entry, ...], "2": [entry, ...] }
+      const flatFilesMap = {};
+
+      for (const entry of Object.values(zip.files)) {
+        if (entry.dir || entry.name.includes('__MACOSX')) continue;
+        const normalizedPath = entry.name.replace(/\\/g, '/').replace(/^\/+/, '');
+        const extMatch = normalizedPath.match(/\.([a-zA-Z0-9]+)$/);
+        if (!extMatch) continue;
+        const ext = extMatch[1].toLowerCase();
+        if (!MIME_BY_EXT[ext]) continue;
+
+        flatFilesMap[normalizedPath.toLowerCase()] = entry;
+        flatFilesMap[normalizedPath.split('/').pop().toLowerCase()] = entry;
+
+        // Match (optional root)/images/<folderNumber>/<fileName>
+        const numberedMatch = normalizedPath.match(/(?:^|\/)images\/(\d+)\/([^/]+)$/i);
+        if (numberedMatch) {
+          const folderNum = String(parseInt(numberedMatch[1], 10)); // normalize "01" -> "1"
+          const fileNameOnly = numberedMatch[2];
+          if (!numberedFoldersMap[folderNum]) numberedFoldersMap[folderNum] = [];
+          numberedFoldersMap[folderNum].push({ entry, fileName: fileNameOnly, ext });
         }
       }
 
-      // Step C: Parse CSV
-      setParsingStep(isRtl ? 'تحليل بيانات المنتجات ومطابقة الصور...' : 'Parsing products & matching images...');
+      // Sort each numbered folder so C1, C2, C3... come in exact numerical order (C1 = Cover!)
+      Object.keys(numberedFoldersMap).forEach((fNum) => {
+        numberedFoldersMap[fNum].sort((a, b) => {
+          const baseA = a.fileName.replace(/\.[^/.]+$/, '');
+          const baseB = b.fileName.replace(/\.[^/.]+$/, '');
+          const cMatchA = baseA.match(/^c(\d+)$/i);
+          const cMatchB = baseB.match(/^c(\d+)$/i);
+          if (cMatchA && cMatchB) {
+            return parseInt(cMatchA[1], 10) - parseInt(cMatchB[1], 10);
+          }
+          if (cMatchA) return -1;
+          if (cMatchB) return 1;
+          return a.fileName.localeCompare(b.fileName, undefined, { numeric: true, sensitivity: 'base' });
+        });
+      });
+
+      // Parse CSV
       const csvText = await csvEntry.async('string');
       const rows = parseCSV(csvText);
 
       if (rows.length < 2) {
-        showToast(isRtl ? 'ملف الـ CSV فارغ أو لا يحتوي على صفوف بيانات' : 'CSV file is empty');
+        showToast(isRtl ? 'ملف الـ CSV فارغ أو لا يحتوي على صفوف منتجات' : 'CSV file has no product rows');
         setParsingZip(false);
         return;
       }
 
-      // Map Headers
       const rawHeaders = rows[0].map((h) => h.trim().toLowerCase());
       const getColIndex = (...keys) => {
         for (const k of keys) {
@@ -293,75 +529,213 @@ export default function ProductZipManager({
         return -1;
       };
 
-      const nameArIdx = getColIndex('name_ar', 'الاسم بالعربية', 'اسم المنتج', 'name', 'title');
-      const nameEnIdx = getColIndex('name_en', 'الاسم بالإنجليزية', 'product name en', 'english_name');
-      const catIdx = getColIndex('category', 'القسم', 'الفئة', 'category_name', 'category_id');
+      const folderIdx = getColIndex('folder_number', 'folder', 'رقم المجلد', 'مجلد الصور');
+      const idIdx = getColIndex('id', 'معرف المنتج');
+      const nameArIdx = getColIndex('name_ar', 'الاسم بالعربية', 'اسم المنتج بالعربي', 'اسم المنتج', 'name');
+      const nameEnIdx = getColIndex('name_en', 'الاسم بالإنجليزية', 'اسم المنتج بالإنجليزي', 'english_name');
+      const parentCatIdx = getColIndex(
+        'parent_category',
+        'القسم الرئيسي',
+        'اختر القسم الرئيسي',
+        'category',
+        'القسم'
+      );
+      const parentCatEnIdx = getColIndex('parent_category_en', 'القسم الرئيسي بالإنجليزي');
+      const subCatsIdx = getColIndex(
+        'subcategories',
+        'الأقسام الفرعية',
+        'الاقسام الفرعية',
+        'subcategory',
+        'القسم الفرعي'
+      );
       const brandIdx = getColIndex('brand', 'البراند', 'العلامة التجارية', 'brand_name');
-      const origPriceIdx = getColIndex('original_price', 'السعر', 'السعر الأصلي', 'price');
-      const salePriceIdx = getColIndex('sale_price', 'سعر الخصم', 'الخصم', 'discount_price');
+      const origPriceIdx = getColIndex('original_price', 'السعر', 'السعر الأصلي', 'السعر الأساسي', 'price');
+      const salePriceIdx = getColIndex('sale_price', 'سعر الخصم', 'سعر العرض', 'discount_price');
       const costPriceIdx = getColIndex('cost_price', 'سعر التكلفة', 'التكلفة');
       const stockIdx = getColIndex('stock_quantity', 'المخزون', 'الكمية', 'stock', 'qty');
-      const skuIdx = getColIndex('sku', 'الكود', 'كود المنتج');
-      const barcodeIdx = getColIndex('barcode', 'الباركود', 'ean');
-      const imageIdx = getColIndex('image', 'الصورة', 'image_url', 'images', 'image_name', 'صورة');
-      const shortDescIdx = getColIndex('short_desc_ar', 'الوصف المختصر', 'short_description');
-      const descIdx = getColIndex('description_ar', 'الوصف', 'الوصف الكامل', 'description');
+      const skuIdx = getColIndex('sku', 'رمز sku التعريفي', 'كود المنتج');
+      const barcodeIdx = getColIndex('barcode', 'ean13', 'الباركود', 'الباركود الدولي');
+      const specsArIdx = getColIndex('specs_ar', 'المواصفات الفنية', 'المواصفات بالعربي', 'specifications', 'specs');
+      const specsEnIdx = getColIndex('specs_en', 'المواصفات بالإنجليزي', 'specifications_en');
+      const shortDescArIdx = getColIndex('short_desc_ar', 'الوصف المختصر بالعربي', 'الوصف المختصر');
+      const shortDescEnIdx = getColIndex('short_desc_en', 'الوصف المختصر بالإنجليزي');
+      const descArIdx = getColIndex('description_ar', 'الوصف بالعربي', 'الوصف الكامل', 'الوصف');
+      const descEnIdx = getColIndex('description_en', 'الوصف بالإنجليزي');
+      const legacyImgIdx = getColIndex('image', 'الصورة', 'image_url');
+
+      // Detect dynamic extra spec columns (spec_1_ar, spec_1_en, spec_1, ...)
+      const dynamicSpecCols = [];
+      rawHeaders.forEach((h, colIdx) => {
+        const mAr = h.match(/^spec_(\d+)(?:_ar)?$/);
+        if (mAr) {
+          const num = mAr[1];
+          const enColIdx = rawHeaders.indexOf(`spec_${num}_en`);
+          dynamicSpecCols.push({ arIdx: colIdx, enIdx: enColIdx });
+        }
+      });
 
       const items = [];
+      let productSeq = 0;
 
-      // Loop through data rows
       for (let i = 1; i < rows.length; i++) {
         const row = rows[i];
-        if (!row || row.length === 0 || row.every((c) => !c.trim())) continue;
+        if (!row || row.length === 0 || row.every((c) => !String(c || '').trim())) continue;
 
+        productSeq += 1;
+        const folderNum =
+          folderIdx !== -1 && row[folderIdx]?.trim()
+            ? String(parseInt(row[folderIdx].trim(), 10) || productSeq)
+            : String(productSeq);
+
+        setParsingStep(
+          isRtl
+            ? `معالجة المنتج (${productSeq}) ومجلد images/${folderNum} عبر محرك formatFactory...`
+            : `Processing product #${productSeq} (images/${folderNum}) via formatFactory...`
+        );
+
+        const customId = idIdx !== -1 ? row[idIdx]?.trim() : '';
         const name_ar = nameArIdx !== -1 ? row[nameArIdx]?.trim() : '';
         const name_en = nameEnIdx !== -1 ? row[nameEnIdx]?.trim() : '';
-        const category_name = catIdx !== -1 ? row[catIdx]?.trim() : '';
+        const parent_category_name = parentCatIdx !== -1 ? row[parentCatIdx]?.trim() : '';
+        const parent_category_en = parentCatEnIdx !== -1 ? row[parentCatEnIdx]?.trim() : '';
+        const subcategoriesRaw = subCatsIdx !== -1 ? row[subCatsIdx]?.trim() : '';
+        const subcategory_names = subcategoriesRaw
+          ? subcategoriesRaw
+              .split(/[|،;,]+/)
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : [];
+
         const brand_name = brandIdx !== -1 ? row[brandIdx]?.trim() : '';
         const original_price = origPriceIdx !== -1 ? row[origPriceIdx]?.trim() : '';
         const sale_price = salePriceIdx !== -1 ? row[salePriceIdx]?.trim() : '';
         const cost_price = costPriceIdx !== -1 ? row[costPriceIdx]?.trim() : '0';
-        const stock_quantity = stockIdx !== -1 ? row[stockIdx]?.trim() : '0';
-        const sku = skuIdx !== -1 ? row[skuIdx]?.trim() : '';
-        const barcode = barcodeIdx !== -1 ? row[barcodeIdx]?.trim() : '';
-        const image_ref = imageIdx !== -1 ? row[imageIdx]?.trim() : '';
-        const short_desc_ar = shortDescIdx !== -1 ? row[shortDescIdx]?.trim() : '';
-        const description_ar = descIdx !== -1 ? row[descIdx]?.trim() : '';
+        const stock_quantity = stockIdx !== -1 ? row[stockIdx]?.trim() : '10';
+        const sku = skuIdx !== -1 ? row[skuIdx]?.trim() : ''; // Optional!
+        const barcode = barcodeIdx !== -1 ? row[barcodeIdx]?.trim() : ''; // Optional!
+        const short_desc_ar = shortDescArIdx !== -1 ? row[shortDescArIdx]?.trim() : '';
+        const short_desc_en = shortDescEnIdx !== -1 ? row[shortDescEnIdx]?.trim() : '';
+        const description_ar = descArIdx !== -1 ? row[descArIdx]?.trim() : '';
+        const description_en = descEnIdx !== -1 ? row[descEnIdx]?.trim() : '';
 
-        // Validation
-        const numPrice = parseFloat(original_price);
-        const hasValidPrice = !isNaN(numPrice) && numPrice > 0;
-        const hasName = Boolean(name_ar);
+        const specsArRaw = specsArIdx !== -1 ? row[specsArIdx]?.trim() : '';
+        const specsEnRaw = specsEnIdx !== -1 ? row[specsEnIdx]?.trim() : '';
+        const dynPairs = dynamicSpecCols.map((dc) => ({
+          ar: row[dc.arIdx]?.trim() || '',
+          en: dc.enIdx !== -1 ? row[dc.enIdx]?.trim() || '' : '',
+        }));
+        const specifications = parseSimplifiedSpecs(specsArRaw, specsEnRaw, dynPairs);
 
-        // Find Image in zip
-        let imageFound = false;
-        let previewUrl = null;
-        let dataBase64 = null;
-        let filename = '';
+        // Gather media files from images/<folderNum>/ (C1, C2, C3...)
+        let folderMediaEntries = numberedFoldersMap[folderNum] || [];
 
-        if (image_ref) {
-          const cleanRef = image_ref.replace(/\\/g, '/').toLowerCase();
+        // Fallback if legacy CSV has direct image column and numbered folder wasn't used
+        if (folderMediaEntries.length === 0 && legacyImgIdx !== -1 && row[legacyImgIdx]?.trim()) {
+          const cleanRef = row[legacyImgIdx].trim().replace(/\\/g, '/').toLowerCase();
           const baseClean = cleanRef.split('/').pop();
-          const matchedEntry = imageFiles[cleanRef] || imageFiles[baseClean] || imageFiles[`images/${baseClean}`];
-
-          if (matchedEntry) {
-            imageFound = true;
-            filename = matchedEntry.name.split('/').pop();
-            const blob = await matchedEntry.async('blob');
-            dataBase64 = await matchedEntry.async('base64');
-            previewUrl = URL.createObjectURL(blob);
+          const matched = flatFilesMap[cleanRef] || flatFilesMap[baseClean];
+          if (matched) {
+            const ext = baseClean.split('.').pop() || 'png';
+            folderMediaEntries = [{ entry: matched, fileName: `C1.${ext}`, ext }];
           }
         }
 
-        const isValid = hasName && hasValidPrice;
+        const processedImages = [];
+        const processedVideos = [];
+        const mediaErrors = [];
+        let totalOriginalBytes = 0;
+        let totalFormattedBytes = 0;
+
+        for (const mediaObj of folderMediaEntries) {
+          const mime = MIME_BY_EXT[mediaObj.ext] || 'image/png';
+          const arrayBuf = await mediaObj.entry.async('arraybuffer');
+          const rawFile = new File([arrayBuf], mediaObj.fileName, { type: mime });
+          totalOriginalBytes += rawFile.size;
+
+          try {
+            // MANDATORY: Pass EVERY image and video through formatFactory!
+            const formatted = await formatFactory(rawFile);
+            totalFormattedBytes += formatted.formattedSize || rawFile.size;
+
+            if (formatted.mediaType === 'video') {
+              processedVideos.push({
+                file: formatted.file,
+                originalName: mediaObj.fileName,
+                previewUrl: formatted.previewUrl,
+                posterUrl: formatted.posterUrl,
+                durationFormatted: formatted.durationFormatted,
+                resolutionBadge: formatted.resolutionBadge,
+              });
+            } else {
+              processedImages.push({
+                file: formatted.file,
+                originalName: mediaObj.fileName,
+                formattedName: formatted.formattedName,
+                previewUrl: formatted.previewUrl,
+                savingsPercent: formatted.savingsPercent,
+                formattedSize: formatted.formattedSize,
+              });
+            }
+          } catch (ffErr) {
+            mediaErrors.push(`${mediaObj.fileName}: ${ffErr.message}`);
+          }
+        }
+
+        // If a folder only had video(s) and no image, generate cover image from C1 video's WebP poster frame
+        if (processedImages.length === 0 && processedVideos.length > 0 && processedVideos[0].posterUrl) {
+          try {
+            const posterRes = await fetch(processedVideos[0].posterUrl);
+            const posterBlob = await posterRes.blob();
+            const posterFile = new File([posterBlob], 'C1_poster.webp', { type: 'image/webp' });
+            processedImages.push({
+              file: posterFile,
+              originalName: 'C1 (غلاف الفيديو)',
+              formattedName: 'C1_poster.webp',
+              previewUrl: URL.createObjectURL(posterBlob),
+              savingsPercent: 0,
+              formattedSize: posterBlob.size,
+            });
+          } catch (e) {}
+        }
+
+        const numPrice = parseFloat(original_price);
+        const hasValidPrice = !isNaN(numPrice) && numPrice > 0;
+        const hasNameAr = Boolean(name_ar);
+        const hasNameEn = Boolean(name_en);
+        const hasParentCategory = Boolean(parent_category_name);
+        const hasSubcategories = subcategory_names.length > 0;
+        const hasSpecs = specifications.length > 0;
+        const hasCoverMedia = processedImages.length > 0;
+
+        const rowValidationErrors = [
+          !hasNameAr ? (isRtl ? 'الاسم بالعربي مطلوب' : 'Arabic name required') : null,
+          !hasNameEn ? (isRtl ? 'الاسم بالإنجليزي مطلوب' : 'English name required') : null,
+          !hasValidPrice ? (isRtl ? 'السعر الأساسي مطلوب' : 'Valid price required') : null,
+          !hasParentCategory ? (isRtl ? 'القسم الرئيسي مطلوب' : 'Parent category required') : null,
+          !hasSubcategories ? (isRtl ? 'الأقسام الفرعية مطلوبة' : 'Subcategories required') : null,
+          !hasSpecs ? (isRtl ? 'المواصفات الفنية مطلوبة' : 'Technical specs required') : null,
+          ...mediaErrors,
+        ].filter(Boolean);
+
+        const isValid =
+          hasNameAr && hasNameEn && hasValidPrice && hasParentCategory && hasSubcategories && hasSpecs && mediaErrors.length === 0;
+
+        const savingsPct =
+          totalOriginalBytes > 0 && totalOriginalBytes > totalFormattedBytes
+            ? Math.round(((totalOriginalBytes - totalFormattedBytes) / totalOriginalBytes) * 100)
+            : 0;
 
         items.push({
-          rowId: i,
-          selected: isValid, // Select valid items by default
-          name_ar: name_ar || (isRtl ? 'بدون اسم' : 'Unnamed'),
-          name_en: name_en || name_ar,
-          category_name: category_name || (isRtl ? 'عام' : 'General'),
-          brand_name: brand_name || '',
+          rowId: productSeq,
+          folderNum,
+          selected: isValid,
+          id: customId,
+          name_ar: name_ar || (isRtl ? 'بدون اسم عربي' : 'Missing AR'),
+          name_en: name_en || '',
+          parent_category_name,
+          parent_category_en,
+          subcategory_names,
+          brand_name,
           original_price: hasValidPrice ? numPrice : 0,
           sale_price: sale_price && !isNaN(parseFloat(sale_price)) ? parseFloat(sale_price) : null,
           cost_price: parseFloat(cost_price) || 0,
@@ -369,55 +743,51 @@ export default function ProductZipManager({
           sku,
           barcode,
           short_desc_ar,
+          short_desc_en,
           description_ar,
-          image_ref,
-          imageFound,
-          previewUrl,
-          dataBase64,
-          filename,
+          description_en,
+          specifications,
+          processedImages,
+          processedVideos,
+          imageFound: hasCoverMedia,
+          previewUrl: processedImages[0]?.previewUrl || null,
+          savingsPct,
+          totalFormattedBytes,
           isValid,
-          errors: [
-            !hasName ? (isRtl ? 'اسم المنتج مفقود' : 'Name is missing') : null,
-            !hasValidPrice ? (isRtl ? 'السعر غير صالح' : 'Invalid price') : null,
-          ].filter(Boolean),
+          errors: rowValidationErrors,
         });
       }
 
       setParsedProducts(items);
       setParsingZip(false);
-      showToast(isRtl ? `تم استخراج ${items.length} منتج من الأرشيف` : `Parsed ${items.length} products`);
+      showToast(
+        isRtl
+          ? `تم تحليل وضغط ${items.length} منتج عبر formatFactory بنجاح!`
+          : `Parsed & optimized ${items.length} products via formatFactory!`
+      );
     } catch (err) {
       console.error('ZIP parsing error:', err);
-      showToast(isRtl ? 'فشل فك ضغط وقراءة ملف الـ ZIP' : 'Failed to parse ZIP');
+      showToast(isRtl ? 'فشل فك ضغط وتحليل ملف الـ ZIP' : 'Failed to parse ZIP');
       setParsingZip(false);
     }
   };
 
-  // Drag and Drop handlers
   const handleDragOver = (e) => {
     e.preventDefault();
     setIsDragging(true);
   };
-
-  const handleDragLeave = () => {
-    setIsDragging(false);
-  };
-
+  const handleDragLeave = () => setIsDragging(false);
   const handleDrop = (e) => {
     e.preventDefault();
     setIsDragging(false);
-    const files = e.dataTransfer.files;
-    if (files && files.length > 0) {
-      handleZipFile(files[0]);
+    if (e.dataTransfer.files?.[0]) {
+      handleZipFile(e.dataTransfer.files[0]);
     }
   };
 
-  // Toggle Selection
   const toggleSelectAll = (checked) => {
     if (!parsedProducts) return;
-    setParsedProducts((prev) =>
-      prev.map((p) => (p.isValid ? { ...p, selected: checked } : p))
-    );
+    setParsedProducts((prev) => prev.map((p) => (p.isValid ? { ...p, selected: checked } : p)));
   };
 
   const toggleSelectRow = (rowId) => {
@@ -427,48 +797,96 @@ export default function ProductZipManager({
   };
 
   // ---------------------------------------------------------------------------
-  // 3. CONFIRM & COMMIT BULK IMPORT
+  // 3. UPLOAD OPTIMIZED MEDIA + COMMIT BULK IMPORT
   // ---------------------------------------------------------------------------
+  const uploadSingleMediaFile = async (fileObj, mediaType = 'image') => {
+    const fd = new FormData();
+    fd.append('file', fileObj);
+    fd.append('mediaType', mediaType);
+    const res = await fetch('/api/upload', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.message || 'فشل رفع ملف الوسائط');
+    }
+    return data.url;
+  };
+
   const handleCommitImport = async () => {
-    const selected = parsedProducts.filter((p) => p.selected && p.isValid);
+    const selected = (parsedProducts || []).filter((p) => p.selected && p.isValid);
     if (selected.length === 0) {
       showToast(isRtl ? 'يرجى تحديد منتج واحد صالح على الأقل للاستيراد' : 'Select at least one valid product');
       return;
     }
 
-    setSavingProgress({ current: 0, total: selected.length, percentage: 0 });
+    setSavingProgress({
+      current: 0,
+      total: selected.length,
+      message: isRtl ? 'جاري رفع الوسائط المضغوطة (WebP / 720p)...' : 'Uploading optimized media...',
+    });
 
     try {
-      const token = getAuthToken();
-      const payloadProducts = selected.map((p) => ({
-        name_ar: p.name_ar,
-        name_en: p.name_en,
-        category_name: p.category_name,
-        brand_name: p.brand_name,
-        original_price: p.original_price,
-        sale_price: p.sale_price,
-        cost_price: p.cost_price,
-        stock_quantity: p.stock_quantity,
-        sku: p.sku,
-        barcode: p.barcode,
-        short_desc_ar: p.short_desc_ar,
-        description_ar: p.description_ar,
-        images: p.dataBase64
-          ? [
-              {
-                filename: p.filename || 'imported_image.png',
-                dataBase64: p.dataBase64,
-              },
-            ]
-          : [],
-      }));
+      const token = await ensureValidToken();
+      const payloadProducts = [];
+
+      for (let i = 0; i < selected.length; i++) {
+        const p = selected[i];
+        setSavingProgress({
+          current: i + 1,
+          total: selected.length,
+          message: isRtl
+            ? `جاري رفع صور وفيديوهات المنتج (${i + 1}/${selected.length}): ${p.name_ar}...`
+            : `Uploading media (${i + 1}/${selected.length}): ${p.name_en}...`,
+        });
+
+        const uploadedImageUrls = [];
+        for (const img of p.processedImages.slice(0, 10)) {
+          const url = await uploadSingleMediaFile(img.file, 'image');
+          uploadedImageUrls.push(url);
+        }
+
+        const uploadedVideoUrls = [];
+        for (const vid of p.processedVideos.slice(0, 2)) {
+          const url = await uploadSingleMediaFile(vid.file, 'video');
+          uploadedVideoUrls.push(url);
+        }
+
+        payloadProducts.push({
+          id: p.id || undefined,
+          name_ar: p.name_ar,
+          name_en: p.name_en,
+          parent_category_name: p.parent_category_name,
+          parent_category_en: p.parent_category_en || undefined,
+          subcategory_names: p.subcategory_names,
+          brand_name: p.brand_name,
+          original_price: p.original_price,
+          sale_price: p.sale_price,
+          cost_price: p.cost_price,
+          stock_quantity: p.stock_quantity,
+          sku: p.sku || undefined,
+          barcode: p.barcode || undefined,
+          short_desc_ar: p.short_desc_ar,
+          short_desc_en: p.short_desc_en,
+          description_ar: p.description_ar,
+          description_en: p.description_en,
+          specifications: p.specifications,
+          image_urls: uploadedImageUrls,
+          video_urls: uploadedVideoUrls,
+        });
+      }
+
+      setSavingProgress({
+        current: selected.length,
+        total: selected.length,
+        message: isRtl ? 'جاري تسجيل المنتجات والأقسام والمواصفات في قاعدة البيانات...' : 'Committing products to database...',
+      });
 
       const res = await fetch('/api/v1/catalog/products/bulk-import-zip', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
+        credentials: 'include',
         body: JSON.stringify({ products: payloadProducts }),
       });
 
@@ -482,7 +900,7 @@ export default function ProductZipManager({
       }
     } catch (err) {
       console.error('Import commit error:', err);
-      showToast(isRtl ? 'تعذر الاتصال بالخادم لإتمام الاستيراد' : 'Server connection error');
+      showToast(err.message || (isRtl ? 'تعذر إتمام الاستيراد' : 'Server error'));
     } finally {
       setSavingProgress(null);
     }
@@ -497,14 +915,17 @@ export default function ProductZipManager({
   };
 
   // ---------------------------------------------------------------------------
-  // 4. BULK EXPORT ZIP (All, Selected, or Specific Category)
+  // 4. BULK EXPORT ZIP (Exports exact numbered images/1/C1, C2... structure!)
   // ---------------------------------------------------------------------------
   const handleExportZip = async () => {
     setExporting(true);
-    setExportProgress({ message: isRtl ? 'جاري جلب بيانات المنتجات من قاعدة البيانات...' : 'Fetching product data...', percentage: 10 });
+    setExportProgress({
+      message: isRtl ? 'جاري جلب بيانات المنتجات من قاعدة البيانات...' : 'Fetching product data...',
+      percentage: 10,
+    });
 
     try {
-      const token = getAuthToken();
+      const token = await ensureValidToken();
       let queryParams = `scope=${exportScope}`;
       if (exportScope === 'selected') {
         if (!selectedProductIds.length) {
@@ -523,9 +944,8 @@ export default function ProductZipManager({
       }
 
       const res = await fetch(`/api/v1/catalog/products/export-all?${queryParams}`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: 'include',
       });
 
       const json = await res.json();
@@ -536,91 +956,115 @@ export default function ProductZipManager({
       }
 
       const exportList = json.data;
-      setExportProgress({ message: isRtl ? `تم جلب ${exportList.length} منتج. جاري تجميع الأرشيف والصور...` : `Fetched ${exportList.length} products. Packaging images...`, percentage: 30 });
-
       const zip = new JSZip();
-      const imgFolder = zip.folder('images');
+      const imagesRoot = zip.folder('images');
 
       const csvHeaders = [
-        'id',
+        'folder_number',
         'name_ar',
         'name_en',
-        'category',
+        'parent_category',
+        'subcategories',
         'brand',
         'original_price',
         'sale_price',
         'cost_price',
         'stock_quantity',
+        'specs_ar',
+        'specs_en',
+        'short_desc_ar',
+        'short_desc_en',
+        'description_ar',
+        'description_en',
         'sku',
         'barcode',
-        'image',
-        'short_desc_ar',
-        'description_ar',
-        'is_active',
-        'is_featured',
+        'id',
       ];
 
       const csvRows = [];
 
       for (let i = 0; i < exportList.length; i++) {
         const prod = exportList[i];
-        const pct = Math.round(30 + ((i + 1) / exportList.length) * 50);
+        const folderNum = String(i + 1);
+        const prodFolder = imagesRoot.folder(folderNum);
+        const pct = Math.round(25 + ((i + 1) / exportList.length) * 60);
         setExportProgress({
-          message: isRtl ? `جاري تنزيل وضغط الصور (${i + 1}/${exportList.length})...` : `Packaging images (${i + 1}/${exportList.length})...`,
+          message: isRtl
+            ? `تجهيز مجلد الصور images/${folderNum} (${i + 1}/${exportList.length})...`
+            : `Packaging images/${folderNum} (${i + 1}/${exportList.length})...`,
           percentage: pct,
         });
 
-        let imagePathInZip = '';
-        const primaryImg = prod.images?.find((img) => img.is_primary) || prod.images?.[0];
+        const sortedImgs = [...(prod.images || [])].sort((a, b) => {
+          if (a.is_primary && !b.is_primary) return -1;
+          if (!a.is_primary && b.is_primary) return 1;
+          return (a.sort_order || 0) - (b.sort_order || 0);
+        });
 
-        if (primaryImg && primaryImg.image_url) {
+        let cCounter = 1;
+        for (const img of sortedImgs) {
+          if (!img.image_url) continue;
           try {
-            const imgRes = await fetch(primaryImg.image_url);
+            const imgRes = await fetch(img.image_url);
             if (imgRes.ok) {
               const blob = await imgRes.blob();
-              const ext = primaryImg.image_url.split('.').pop().split('?')[0] || 'png';
-              const cleanSku = (prod.sku || prod.id).replace(/[^a-zA-Z0-9_-]/g, '_');
-              const imgFilename = `${cleanSku}_img.${ext}`;
-              imgFolder.file(imgFilename, blob);
-              imagePathInZip = `images/${imgFilename}`;
+              const ext = img.image_url.split('.').pop().split('?')[0] || 'webp';
+              prodFolder.file(`C${cCounter}.${ext}`, blob);
+              cCounter += 1;
             }
-          } catch (imgErr) {
-            console.warn(`Could not bundle image for product ${prod.id}:`, imgErr);
-          }
+          } catch (e) {}
         }
 
-        const categoryName = prod.categories?.[0]?.name_ar || '';
-        const brandName = prod.brand?.name_ar || '';
+        const prodCats = prod.categories || [];
+        const rootCat = prodCats.find((c) => !c.parent_id) || prodCats[0];
+        const subCats = prodCats.filter((c) => c.parent_id);
+        const subCatsText =
+          subCats.length > 0
+            ? subCats.map((c) => c.name_ar).join(' | ')
+            : rootCat?.name_ar || '';
+
+        const specsArr = Array.isArray(prod.specifications) ? prod.specifications : [];
+        const specsArStr = specsArr
+          .map((s) => `${s.key_ar || s.key || ''}: ${s.value_ar || s.value || ''}`)
+          .filter((s) => s !== ': ')
+          .join(' | ');
+        const specsEnStr = specsArr
+          .map((s) => `${s.key_en || s.key_ar || s.key || ''}: ${s.value_en || s.value_ar || s.value || ''}`)
+          .filter((s) => s !== ': ')
+          .join(' | ');
 
         csvRows.push([
-          prod.id,
-          prod.name_ar,
+          folderNum,
+          prod.name_ar || '',
           prod.name_en || '',
-          categoryName,
-          brandName,
+          rootCat?.name_ar || '',
+          subCatsText,
+          prod.brand?.name_ar || prod.brand?.name_en || '',
           prod.original_price,
           prod.sale_price || '',
           prod.cost_price || '0',
           prod.stock_quantity,
-          prod.sku,
-          prod.barcode || '',
-          imagePathInZip,
+          specsArStr,
+          specsEnStr,
           prod.short_desc_ar || '',
+          prod.short_desc_en || '',
           prod.description_ar || '',
-          prod.is_active ? '1' : '0',
-          prod.is_featured ? '1' : '0',
+          prod.description_en || '',
+          prod.sku || '',
+          prod.barcode || '',
+          prod.id || '',
         ]);
       }
 
-      // Add CSV to zip
       const csvContent = '\uFEFF' + [toCSVRow(csvHeaders), ...csvRows.map(toCSVRow)].join('\r\n');
       zip.file('products.csv', csvContent);
 
-      // Generate ZIP
-      setExportProgress({ message: isRtl ? 'جاري ضغط الملف النهائي وحفظ الأرشيف...' : 'Generating final ZIP file...', percentage: 90 });
+      setExportProgress({
+        message: isRtl ? 'جاري ضغط ملف الـ ZIP النهائي...' : 'Compressing final ZIP archive...',
+        percentage: 92,
+      });
       const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
 
-      // Trigger Browser Download
       const url = URL.createObjectURL(zipBlob);
       const a = document.createElement('a');
       a.href = url;
@@ -630,7 +1074,11 @@ export default function ProductZipManager({
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
 
-      showToast(isRtl ? `تم تصدير ${exportList.length} منتج مع الصور بنجاح!` : `Exported ${exportList.length} products successfully!`);
+      showToast(
+        isRtl
+          ? `تم تصدير ${exportList.length} منتج بهيكلة المجلدات المرقمة بنجاح!`
+          : `Exported ${exportList.length} products successfully!`
+      );
       onCloseExport();
     } catch (err) {
       console.error('Export error:', err);
@@ -641,40 +1089,40 @@ export default function ProductZipManager({
     }
   };
 
-  // Filtered preview rows
   const filteredPreview = useMemo(() => {
     if (!parsedProducts) return [];
     return parsedProducts.filter((p) => {
-      if (filterTab === 'ready' && (!p.isValid || !p.imageFound)) return false;
+      if (filterTab === 'ready' && !p.isValid) return false;
       if (filterTab === 'issues' && p.isValid && p.imageFound) return false;
       if (searchPreview.trim()) {
         const q = searchPreview.trim().toLowerCase();
         return (
           p.name_ar.toLowerCase().includes(q) ||
           p.name_en.toLowerCase().includes(q) ||
-          p.sku.toLowerCase().includes(q) ||
-          p.category_name.toLowerCase().includes(q)
+          p.parent_category_name.toLowerCase().includes(q) ||
+          p.subcategory_names.join(' ').toLowerCase().includes(q)
         );
       }
       return true;
     });
   }, [parsedProducts, filterTab, searchPreview]);
 
-  // Statistics
   const stats = useMemo(() => {
-    if (!parsedProducts) return { total: 0, valid: 0, imagesFound: 0, missingImages: 0, selectedCount: 0 };
+    if (!parsedProducts)
+      return { total: 0, valid: 0, invalid: 0, imagesFound: 0, videosCount: 0, selectedCount: 0 };
     const total = parsedProducts.length;
     const valid = parsedProducts.filter((p) => p.isValid).length;
+    const invalid = total - valid;
     const imagesFound = parsedProducts.filter((p) => p.imageFound).length;
-    const missingImages = total - imagesFound;
+    const videosCount = parsedProducts.reduce((s, p) => s + p.processedVideos.length, 0);
     const selectedCount = parsedProducts.filter((p) => p.selected && p.isValid).length;
-    return { total, valid, imagesFound, missingImages, selectedCount };
+    return { total, valid, invalid, imagesFound, videosCount, selectedCount };
   }, [parsedProducts]);
 
   return (
     <>
       {/* =========================================================================
-          1. IMPORT ZIP MODAL (DRAG & DROP + PREVIEW & APPROVE)
+          1. IMPORT ZIP MODAL (NUMBERED FOLDERS + formatFactory + VISUAL GUIDE BTN)
           ========================================================================= */}
       {isOpen && (
         <div className="zip-modal-backdrop" dir={isRtl ? 'rtl' : 'ltr'}>
@@ -687,28 +1135,41 @@ export default function ProductZipManager({
                 </div>
                 <div>
                   <h3 className="modal-title">
-                    {isRtl ? 'استيراد وإضافة المنتجات عبر أرشيف ZIP' : 'Bulk Import Products via ZIP Archive'}
+                    {isRtl ? 'استيراد وإضافة المنتجات عبر أرشيف ZIP الذكي' : 'Smart Bulk Import via Numbered ZIP'}
                   </h3>
                   <p className="modal-subtitle">
                     {isRtl
-                      ? 'ارفع ملف ZIP يحتوي على ملف .csv ومجلد images/ للصور لمطابقتها وإضافتها تلقائياً'
-                      : 'Upload a ZIP containing a .csv file and an images/ folder to batch-import products'}
+                      ? 'يدعم مجلدات images/1, 2, 3... مع تسمية الغلاف C1, C2... وضغط تلقائي عبر formatFactory'
+                      : 'Supports numbered images/1, 2... folders (C1 cover, C2...) with automatic formatFactory WebP/720p optimization'}
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                className="btn-modal-close"
-                onClick={handleCloseImportModal}
-                disabled={Boolean(savingProgress)}
-              >
-                <FaXmark size={18} />
-              </button>
+
+              <div className="header-right-actions">
+                <Link
+                  href="/admin/products/import-guide"
+                  target="_blank"
+                  className="btn-open-guide-page"
+                >
+                  <FaBookOpen size={13} />
+                  <span>{isRtl ? 'دليل وشرح الاستيراد المصور' : 'Visual Import Guide'}</span>
+                  <FaArrowUpRightFromSquare size={10} />
+                </Link>
+
+                <button
+                  type="button"
+                  className="btn-modal-close"
+                  onClick={handleCloseImportModal}
+                  disabled={Boolean(savingProgress)}
+                >
+                  <FaXmark size={18} />
+                </button>
+              </div>
             </div>
 
             {/* Modal Body */}
             <div className="zip-modal-body">
-              {/* STAGE A: Dropzone (When no parsed products yet) */}
+              {/* STAGE A: Dropzone */}
               {!parsedProducts && (
                 <div className="dropzone-stage">
                   <div
@@ -731,7 +1192,7 @@ export default function ProductZipManager({
                     {parsingZip ? (
                       <div className="parsing-feedback">
                         <FaSpinner className="spinner-icon" size={42} />
-                        <h4>{isRtl ? 'جاري فك ضغط وتحليل ملف الـ ZIP...' : 'Parsing ZIP Archive...'}</h4>
+                        <h4>{isRtl ? 'جاري فك الضغط وتشغيل محرك formatFactory...' : 'Processing ZIP & formatFactory...'}</h4>
                         <p className="parsing-step-text">{parsingStep}</p>
                       </div>
                     ) : (
@@ -744,46 +1205,71 @@ export default function ProductZipManager({
                         </h4>
                         <p className="drop-subtext">
                           {isRtl
-                            ? 'أو اضغط لتصفح الملفات من جهازك (ملفات .zip فقط)'
-                            : 'Or click to browse from your computer (.zip only)'}
+                            ? 'أو اضغط لتصفح الملفات من جهازك — يتم تحويل الصور إلى WebP وفحص الفيديوهات تلقائياً'
+                            : 'Or click to browse (.zip) — Images & videos are auto-optimized via formatFactory'}
                         </p>
-                        <span className="file-specs-badge">
-                          <FaFileCsv size={13} />
-                          <span>{isRtl ? 'يتطلب وجود products.csv ومجلد images/' : 'Requires products.csv + images/ folder'}</span>
-                        </span>
+                        <div className="spec-pills-cluster">
+                          <span className="file-specs-badge">
+                            <FaFileCsv size={13} />
+                            <span>{isRtl ? 'ملف products.csv (عربي + إنجليزي مبسط)' : 'Bilingual products.csv'}</span>
+                          </span>
+                          <span className="file-specs-badge">
+                            <FaFolderTree size={13} />
+                            <span>{isRtl ? 'مجلدات images/1 , images/2 (بداخلها C1, C2...)' : 'images/1/C1, C2...'}</span>
+                          </span>
+                          <span className="file-specs-badge emerald">
+                            <FaCompress size={12} />
+                            <span>formatFactory WebP & 720p</span>
+                          </span>
+                        </div>
                       </div>
                     )}
                   </div>
 
-                  {/* Sample Template Bar */}
+                  {/* Guide & Sample Template Action Bar */}
                   <div className="sample-template-bar">
                     <div className="sample-info-side">
-                      <FaFileArrowDown size={18} className="template-icon" />
+                      <FaFileArrowDown size={20} className="template-icon" />
                       <div>
-                        <strong>{isRtl ? 'هل ترغب في تجربة نموذج جاهز؟' : 'Need a ready-made sample?'}</strong>
+                        <strong>
+                          {isRtl
+                            ? 'كيف تجهز ملف الـ ZIP والـ CSV والأقسام والمواصفات بسهولة؟'
+                            : 'How to structure your numbered folders, categories & specs?'}
+                        </strong>
                         <p>
                           {isRtl
-                            ? 'حمّل قالباً تجريبياً يحتوي على ملف CSV مطابق ومجلد صور لاختبار العملية فوراً.'
-                            : 'Download a sample ZIP containing a verified CSV and image folder.'}
+                            ? 'افتح صفحة الشرح الجرافيكي التفصيلي أو حمّل القالب القياسي الجاهز (شامل مجلدات images/1 و images/2).'
+                            : 'Open the full visual guide or download the ready-made numbered ZIP template.'}
                         </p>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      className="btn-download-sample"
-                      onClick={handleDownloadSampleTemplate}
-                    >
-                      <FaDownload size={13} />
-                      <span>{isRtl ? 'تحميل قالب ZIP تجريبي' : 'Download Sample ZIP'}</span>
-                    </button>
+
+                    <div className="sample-btns-cluster">
+                      <Link
+                        href="/admin/products/import-guide"
+                        target="_blank"
+                        className="btn-guide-highlight"
+                      >
+                        <FaBookOpen size={13} />
+                        <span>{isRtl ? 'فتح صفحة شرح الاستيراد' : 'Open Import Guide'}</span>
+                      </Link>
+
+                      <button
+                        type="button"
+                        className="btn-download-sample"
+                        onClick={handleDownloadSampleTemplate}
+                      >
+                        <FaDownload size={13} />
+                        <span>{isRtl ? 'تحميل قالب ZIP تجريبي' : 'Download Sample ZIP'}</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
 
-              {/* STAGE B: Review & Approve Table (When products parsed) */}
+              {/* STAGE B: Review & Approve Table */}
               {parsedProducts && (
                 <div className="preview-stage">
-                  {/* File & Metric Bar */}
                   <div className="preview-summary-bar">
                     <div className="file-meta-tag">
                       <FaFileZipper size={14} />
@@ -797,18 +1283,28 @@ export default function ProductZipManager({
                       </span>
                       <span className="stat-pill matched">
                         <FaCircleCheck size={11} />
-                        {isRtl ? 'الصور المتطابقة:' : 'Images matched:'} <strong>{stats.imagesFound}</strong>
+                        {isRtl ? 'جاهز للاستيراد:' : 'Valid:'} <strong>{stats.valid}</strong>
                       </span>
-                      {stats.missingImages > 0 && (
+                      <span className="stat-pill matched">
+                        <FaImage size={11} />
+                        {isRtl ? 'مزود بصورة غلاف C1:' : 'With C1 Cover:'} <strong>{stats.imagesFound}</strong>
+                      </span>
+                      {stats.videosCount > 0 && (
+                        <span className="stat-pill total">
+                          <FaVideo size={11} />
+                          {isRtl ? 'فيديوهات:' : 'Videos:'} <strong>{stats.videosCount}</strong>
+                        </span>
+                      )}
+                      {stats.invalid > 0 && (
                         <span className="stat-pill missing">
                           <FaTriangleExclamation size={11} />
-                          {isRtl ? 'صور مفقودة:' : 'Missing images:'} <strong>{stats.missingImages}</strong>
+                          {isRtl ? 'حقول إجبارية ناقصة:' : 'Issues:'} <strong>{stats.invalid}</strong>
                         </span>
                       )}
                     </div>
                   </div>
 
-                  {/* Filters & Search Row */}
+                  {/* Filters & Search */}
                   <div className="preview-filters-row">
                     <div className="filter-tabs">
                       <button
@@ -816,22 +1312,22 @@ export default function ProductZipManager({
                         className={`tab-btn ${filterTab === 'all' ? 'active' : ''}`}
                         onClick={() => setFilterTab('all')}
                       >
-                        {isRtl ? 'كل المنتجات' : 'All Products'} ({stats.total})
+                        {isRtl ? 'كل المنتجات' : 'All'} ({stats.total})
                       </button>
                       <button
                         type="button"
                         className={`tab-btn ${filterTab === 'ready' ? 'active' : ''}`}
                         onClick={() => setFilterTab('ready')}
                       >
-                        {isRtl ? 'جاهزة للاستيراد' : 'Ready'} ({stats.valid})
+                        {isRtl ? 'مكتمل وجاهز' : 'Ready'} ({stats.valid})
                       </button>
-                      {stats.missingImages > 0 && (
+                      {stats.invalid > 0 && (
                         <button
                           type="button"
                           className={`tab-btn ${filterTab === 'issues' ? 'active' : ''}`}
                           onClick={() => setFilterTab('issues')}
                         >
-                          {isRtl ? 'صور مفقودة' : 'Missing Images'} ({stats.missingImages})
+                          {isRtl ? 'تنبيهات وملاحظات' : 'Needs Attention'} ({stats.invalid})
                         </button>
                       )}
                     </div>
@@ -840,7 +1336,7 @@ export default function ProductZipManager({
                       <FaMagnifyingGlass size={13} />
                       <input
                         type="text"
-                        placeholder={isRtl ? 'ابحث في محتوى الملف...' : 'Search parsed items...'}
+                        placeholder={isRtl ? 'ابحث بالاسم أو القسم...' : 'Search parsed items...'}
                         value={searchPreview}
                         onChange={(e) => setSearchPreview(e.target.value)}
                       />
@@ -859,13 +1355,12 @@ export default function ProductZipManager({
                               onChange={(e) => toggleSelectAll(e.target.checked)}
                             />
                           </th>
-                          <th>{isRtl ? 'الصورة' : 'Image'}</th>
-                          <th>{isRtl ? 'اسم المنتج' : 'Product Name'}</th>
-                          <th>{isRtl ? 'القسم / الفئة' : 'Category'}</th>
-                          <th>{isRtl ? 'كود SKU' : 'SKU'}</th>
-                          <th>{isRtl ? 'السعر' : 'Price'}</th>
-                          <th>{isRtl ? 'المخزون' : 'Stock'}</th>
-                          <th>{isRtl ? 'حالة الصورة' : 'Image Match'}</th>
+                          <th>{isRtl ? 'المجلد والغلاف (C1)' : 'Folder & Cover'}</th>
+                          <th>{isRtl ? 'المنتج (عربي / EN)' : 'Product (AR / EN)'}</th>
+                          <th>{isRtl ? 'القسم الرئيسي والفرعي' : 'Categories'}</th>
+                          <th>{isRtl ? 'المواصفات الفنية' : 'Tech Specs'}</th>
+                          <th>{isRtl ? 'السعر والمخزون' : 'Price & Stock'}</th>
+                          <th>{isRtl ? 'ضغط formatFactory' : 'Media Optimization'}</th>
                           <th>{isRtl ? 'الحالة' : 'Status'}</th>
                         </tr>
                       </thead>
@@ -885,35 +1380,65 @@ export default function ProductZipManager({
                             </td>
 
                             <td className="td-image">
-                              {item.previewUrl ? (
-                                <div
-                                  className="thumb-zoom-wrap"
-                                  onClick={() => setZoomImage(item.previewUrl)}
-                                  title={isRtl ? 'انقر لتكبير الصورة' : 'Click to enlarge'}
-                                >
-                                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                                  <img src={item.previewUrl} alt={item.name_ar} className="table-thumb-img" />
-                                </div>
-                              ) : (
-                                <div className="no-image-pod" title={isRtl ? 'لم يتم العثور على الصورة في مجلد images' : 'No image'}>
-                                  <FaImage size={14} />
-                                </div>
-                              )}
+                              <div className="folder-thumb-cell">
+                                {item.previewUrl ? (
+                                  <div
+                                    className="thumb-zoom-wrap"
+                                    onClick={() => setZoomImage(item.previewUrl)}
+                                    title={isRtl ? 'معاينة صورة الغلاف C1 (WebP)' : 'Preview C1 Cover'}
+                                  >
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img src={item.previewUrl} alt={item.name_ar} className="table-thumb-img" />
+                                  </div>
+                                ) : (
+                                  <div className="no-image-pod">
+                                    <FaImage size={14} />
+                                  </div>
+                                )}
+                                <span className="folder-num-tag" dir="ltr">
+                                  images/{item.folderNum}
+                                </span>
+                              </div>
                             </td>
 
                             <td className="td-name">
                               <div className="name-cluster">
                                 <span className="name-ar-text">{item.name_ar}</span>
-                                {item.name_en && <span className="name-en-text">{item.name_en}</span>}
+                                <span className="name-en-text" dir="ltr">
+                                  {item.name_en || (isRtl ? '— اسم إنجليزي مفقود —' : 'Missing EN')}
+                                </span>
+                                <span className="auto-codes-hint">
+                                  SKU: <code>{item.sku || 'تلقائي'}</code> • EAN:{' '}
+                                  <code>{item.barcode || 'تلقائي'}</code>
+                                </span>
                               </div>
                             </td>
 
                             <td>
-                              <span className="category-pill-tag">{item.category_name}</span>
+                              <div className="cat-hierarchy-cell">
+                                <span className="category-pill-tag">
+                                  {item.parent_category_name || (isRtl ? 'غير محدد' : 'Missing')}
+                                </span>
+                                {item.subcategory_names.length > 0 && (
+                                  <div className="subcats-mini-list">
+                                    {item.subcategory_names.map((sc, idx) => (
+                                      <span key={idx} className="subcat-chip">
+                                        {sc}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
                             </td>
 
-                            <td className="td-sku">
-                              <code>{item.sku || (isRtl ? '(تلقائي)' : 'Auto')}</code>
+                            <td>
+                              <span className="specs-count-badge">
+                                <FaListCheck size={11} />
+                                <span>
+                                  {item.specifications.length}{' '}
+                                  {isRtl ? 'خاصية ثنائية اللغة' : 'specs'}
+                                </span>
+                              </span>
                             </td>
 
                             <td className="td-price">
@@ -925,24 +1450,32 @@ export default function ProductZipManager({
                                   {item.sale_price?.toLocaleString()} {isRtl ? 'ج.م' : 'EGP'}
                                 </span>
                               )}
-                            </td>
-
-                            <td>
-                              <span className={`stock-badge ${item.stock_quantity > 0 ? 'in' : 'zero'}`}>
+                              <span className={`stock-badge ${item.stock_quantity > 0 ? 'in' : 'zero'}`} style={{ marginInlineStart: 6 }}>
                                 {item.stock_quantity}
                               </span>
                             </td>
 
                             <td>
-                              {item.imageFound ? (
-                                <span className="image-status-pill found">
-                                  <FaCircleCheck size={11} />
-                                  <span>{item.filename}</span>
-                                </span>
+                              {item.processedImages.length > 0 || item.processedVideos.length > 0 ? (
+                                <div className="ff-summary-cell">
+                                  <span className="image-status-pill found">
+                                    <FaCircleCheck size={11} />
+                                    <span>
+                                      {item.processedImages.length} WebP
+                                      {item.processedVideos.length > 0 ? ` + ${item.processedVideos.length} Video` : ''}
+                                    </span>
+                                  </span>
+                                  {item.totalFormattedBytes > 0 && (
+                                    <small className="ff-savings-txt">
+                                      {formatBytes(item.totalFormattedBytes)}
+                                      {item.savingsPct > 0 ? ` (-${item.savingsPct}%)` : ''}
+                                    </small>
+                                  )}
+                                </div>
                               ) : (
                                 <span className="image-status-pill missing">
                                   <FaTriangleExclamation size={11} />
-                                  <span>{item.image_ref || (isRtl ? 'مفقودة' : 'Missing')}</span>
+                                  <span>{isRtl ? `لا توجد صور في images/${item.folderNum}` : 'No media'}</span>
                                 </span>
                               )}
                             </td>
@@ -951,13 +1484,16 @@ export default function ProductZipManager({
                               {item.isValid ? (
                                 <span className="status-badge valid">
                                   <FaCheck size={11} />
-                                  <span>{isRtl ? 'جاهز' : 'Valid'}</span>
+                                  <span>{isRtl ? 'جاهز' : 'Ready'}</span>
                                 </span>
                               ) : (
-                                <span className="status-badge invalid" title={item.errors.join(' | ')}>
-                                  <FaCircleExclamation size={11} />
-                                  <span>{isRtl ? 'بيانات ناقصة' : 'Invalid'}</span>
-                                </span>
+                                <div className="invalid-reasons-stack">
+                                  <span className="status-badge invalid">
+                                    <FaCircleExclamation size={11} />
+                                    <span>{isRtl ? 'ناقص' : 'Incomplete'}</span>
+                                  </span>
+                                  <small className="err-inline-list">{item.errors.join('، ')}</small>
+                                </div>
                               )}
                             </td>
                           </tr>
@@ -966,17 +1502,15 @@ export default function ProductZipManager({
                     </table>
                   </div>
 
-                  {/* Saving Progress Bar Overlay */}
                   {savingProgress && (
                     <div className="saving-progress-banner">
                       <FaSpinner className="spinner-icon" size={18} />
                       <div className="progress-details">
-                        <span>{isRtl ? 'جاري رفع الصور وحفظ المنتجات في قاعدة البيانات...' : 'Importing products & images...'}</span>
+                        <span>{savingProgress.message}</span>
                       </div>
                     </div>
                   )}
 
-                  {/* Sticky Action Footer */}
                   <div className="preview-action-footer">
                     <div className="footer-stats-note">
                       <span>{isRtl ? 'تم تحديد' : 'Selected'}: </span>
@@ -1026,7 +1560,7 @@ export default function ProductZipManager({
       )}
 
       {/* =========================================================================
-          2. EXPORT ZIP MODAL (ALL, SELECTED, OR SPECIFIC CATEGORY)
+          2. EXPORT ZIP MODAL
           ========================================================================= */}
       {exportOpen && (
         <div className="zip-modal-backdrop" dir={isRtl ? 'rtl' : 'ltr'}>
@@ -1038,12 +1572,12 @@ export default function ProductZipManager({
                 </div>
                 <div>
                   <h3 className="modal-title">
-                    {isRtl ? 'تصدير وتحميل المنتجات (أرشيف ZIP)' : 'Export Products & Images to ZIP'}
+                    {isRtl ? 'تصدير وتحميل المنتجات (أرشيف ZIP مرقّم)' : 'Export Products to Numbered ZIP'}
                   </h3>
                   <p className="modal-subtitle">
                     {isRtl
-                      ? 'تحميل ملف products.csv مع مجلد كامل للصور الأصلية بدقة عالية'
-                      : 'Download products.csv with a full images/ folder packaged in a single ZIP'}
+                      ? 'يُصدّر ملف products.csv مع مجلدات images/1, 2... وصور C1, C2 جاهزة للتعديل وإعادة الاستيراد'
+                      : 'Downloads products.csv + numbered images/1/C1, C2... folders'}
                   </p>
                 </div>
               </div>
@@ -1058,7 +1592,6 @@ export default function ProductZipManager({
             </div>
 
             <div className="zip-modal-body export-body">
-              {/* Scope Options */}
               <div className="export-options-list">
                 <label className={`export-radio-card ${exportScope === 'all' ? 'active' : ''}`}>
                   <input
@@ -1072,8 +1605,8 @@ export default function ProductZipManager({
                     <span className="radio-title">{isRtl ? 'كل المنتجات بالمتجر' : 'All Store Products'}</span>
                     <span className="radio-desc">
                       {isRtl
-                        ? `تصدير كافة المنتجات الموجودة في قاعدة البيانات (${totalCount || products.length} منتج) مع جميع صورها.`
-                        : `Export entire catalog (${totalCount || products.length} items) with high-res photos.`}
+                        ? `تصدير كافة المنتجات الموجودة (${totalCount || products.length} منتج) مع جميع صورها ومواصفاتها.`
+                        : `Export entire catalog (${totalCount || products.length} items).`}
                     </span>
                   </div>
                 </label>
@@ -1096,7 +1629,7 @@ export default function ProductZipManager({
                     <span className="radio-desc">
                       {selectedProductIds.length > 0
                         ? isRtl
-                          ? `تصدير الـ (${selectedProductIds.length}) منتج المحددة بواسطة مربعات الاختيار في الجدول.`
+                          ? `تصدير الـ (${selectedProductIds.length}) منتج المحددة من الجدول.`
                           : `Export only the ${selectedProductIds.length} checked items.`
                         : isRtl
                         ? 'يرجى تحديد بعض المنتجات من الجدول أولاً لاستخدام هذا الخيار.'
@@ -1114,7 +1647,7 @@ export default function ProductZipManager({
                     onChange={() => setExportScope('category')}
                   />
                   <div className="radio-content">
-                    <span className="radio-title">{isRtl ? 'منتجات قسم وفئة محددة' : 'Products of Specific Category'}</span>
+                    <span className="radio-title">{isRtl ? 'منتجات قسم وفئة محددة' : 'Specific Category'}</span>
                     <span className="radio-desc">
                       {isRtl ? 'اختر قسماً معيناً لتصدير كافة المنتجات التابعة له فقط.' : 'Export items belonging to a single category.'}
                     </span>
@@ -1138,7 +1671,6 @@ export default function ProductZipManager({
                 </label>
               </div>
 
-              {/* Progress Feedback */}
               {exporting && exportProgress && (
                 <div className="export-progress-panel">
                   <div className="progress-top-info">
@@ -1152,7 +1684,6 @@ export default function ProductZipManager({
                 </div>
               )}
 
-              {/* Action Buttons */}
               <div className="export-modal-footer">
                 <button
                   type="button"
@@ -1169,7 +1700,15 @@ export default function ProductZipManager({
                   disabled={exporting}
                 >
                   <FaDownload size={13} />
-                  <span>{exporting ? (isRtl ? 'جاري التحضير...' : 'Processing...') : isRtl ? 'بدء التصدير وتحميل ZIP' : 'Download ZIP Archive'}</span>
+                  <span>
+                    {exporting
+                      ? isRtl
+                        ? 'جاري التحضير...'
+                        : 'Processing...'
+                      : isRtl
+                      ? 'بدء التصدير وتحميل ZIP'
+                      : 'Download ZIP Archive'}
+                  </span>
                 </button>
               </div>
             </div>

@@ -59,4 +59,16 @@ router.get(
   ErpController.getFinancialOverview
 );
 
+router.get(
+  '/financials/analytics',
+  permitRoles('super_admin', 'erp_manager', 'accountant'),
+  ErpController.getFinancialAnalytics
+);
+
+router.patch(
+  '/financials/product-cost/:id',
+  permitRoles('super_admin', 'erp_manager', 'accountant'),
+  ErpController.updateProductCostQuick
+);
+
 module.exports = router;

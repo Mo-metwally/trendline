@@ -1,4 +1,6 @@
-const { sequelize, Order, OrderItem, OrderTrackingLog, Product, Bundle, BundleItem, InventoryTransaction, FinancialTransaction, OrderReturn, OrderReturnItem } = require('../models');
+const { Op } = require('sequelize');
+const { sequelize, Order, OrderItem, OrderTrackingLog, Product, Bundle, BundleItem, InventoryTransaction, FinancialTransaction, OrderReturn, OrderReturnItem, Coupon } = require('../models');
+const { generateOrderId } = require('../utils/idGenerator');
 
 /**
  * End-to-End ERP Order Lifecycle & Inventory State Machine
@@ -161,8 +163,13 @@ class OrderLifecycleService {
         }
       }
 
-      // 2. Insert Order
-      const newOrder = await Order.create(orderData, { transaction: t });
+      // 2. Insert Order with 6-character JWT-derived ID
+      const generatedOrderId = orderData.id || await generateOrderId({ Order }, t);
+      const newOrder = await Order.create({
+        ...orderData,
+        id: generatedOrderId,
+        order_number: orderData.order_number || generatedOrderId,
+      }, { transaction: t });
 
       // 3. Insert Order Items
       const createdItems = [];
@@ -213,7 +220,14 @@ class OrderLifecycleService {
   static async transitionStatus(orderId, newStatus, adminUser = null, extraData = {}) {
     const t = await sequelize.transaction();
     try {
-      const order = await Order.findByPk(orderId, {
+      const cleanOrderId = String(orderId || '').trim();
+      const order = await Order.findOne({
+        where: {
+          [Op.or]: [
+            { id: { [Op.iLike]: cleanOrderId } },
+            { order_number: { [Op.iLike]: cleanOrderId } },
+          ],
+        },
         transaction: t,
         lock: t.LOCK.UPDATE,
       });
@@ -229,7 +243,31 @@ class OrderLifecycleService {
       order.items = items;
 
       const currentStatus = order.order_status;
+
+      // Apply shipping_fee & customer_email updates if supplied during status transition
+      let shippingWasUpdated = false;
+      if (extraData.shipping_fee !== undefined && extraData.shipping_fee !== null && extraData.shipping_fee !== '') {
+        const parsedShip = Math.max(0, Number(extraData.shipping_fee) || 0);
+        order.shipping_fee = parsedShip;
+        order.total_amount = Math.max(
+          0,
+          Number(order.subtotal || 0) - Number(order.discount_amount || 0) + parsedShip
+        );
+        shippingWasUpdated = true;
+      }
+
+      if (extraData.customer_email && String(extraData.customer_email).trim()) {
+        order.customer_email = String(extraData.customer_email).trim().toLowerCase();
+      }
+
+      if (extraData.order_report && String(extraData.order_report).trim()) {
+        order.order_report = String(extraData.order_report).trim();
+      }
+
       if (currentStatus === newStatus) {
+        if (shippingWasUpdated || extraData.customer_email || extraData.order_report) {
+          await order.save({ transaction: t });
+        }
         await t.commit();
         return order;
       }
@@ -377,6 +415,17 @@ class OrderLifecycleService {
           order.cancellation_reason = extraData.cancellation_reason;
         }
 
+        // Restore coupon usage slot if order used a coupon
+        if (order.coupon_code && Coupon) {
+          const usedCoupon = await Coupon.findOne({
+            where: { code: { [Op.iLike]: String(order.coupon_code).trim() } },
+            transaction: t,
+          });
+          if (usedCoupon && Number(usedCoupon.used_count || 0) > 0) {
+            await usedCoupon.decrement('used_count', { by: 1, transaction: t });
+          }
+        }
+
         // If online payment was already captured, log refund
         if (order.payment_status === 'paid') {
           order.payment_status = 'refunded';
@@ -445,6 +494,7 @@ class OrderLifecycleService {
       }, { transaction: t });
 
       await t.commit();
+      order.items = items;
       return order;
     } catch (error) {
       await t.rollback();

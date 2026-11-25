@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useMemo, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Navbar from '@/src/components/common/Navbar/Navbar';
@@ -9,6 +9,7 @@ import { useCart } from '@/src/context/CartContext';
 import { useToast } from '@/src/context/ToastContext';
 import useTrendlineLang, { formatLangHref } from '@/src/hooks/useTrendlineLang';
 import { getApiHost } from '@/src/utils/apiConfig';
+import { translateSystemMessage } from '@/src/utils/messageTranslator';
 import {
   FaHouse,
   FaChevronLeft,
@@ -25,6 +26,10 @@ import {
   FaArrowLeft,
   FaArrowRight,
   FaPhone,
+  FaEnvelope,
+  FaTicket,
+  FaTag,
+  FaCheck,
   FaUser,
   FaLocationDot,
   FaCity,
@@ -105,10 +110,34 @@ function CartPageContent() {
     payment_method: 'cod', // 'cod' | 'credit_card' | 'wallet' | 'instapay'
   });
 
+  // Coupon State
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [couponLoading, setCouponLoading] = useState(false);
+  const [couponError, setCouponError] = useState('');
+
   // Advanced Searchable Governorate Dropdown State
   const [govDropdownOpen, setGovDropdownOpen] = useState(false);
   const [govSearch, setGovSearch] = useState('');
   const govDropdownRef = useRef(null);
+
+  // Restore applied coupon from sessionStorage on mount
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const savedCoupon = sessionStorage.getItem('trendline_applied_coupon');
+        if (savedCoupon) {
+          const parsed = JSON.parse(savedCoupon);
+          if (parsed && parsed.code) {
+            setAppliedCoupon(parsed);
+            setCouponInput(parsed.code);
+          }
+        }
+      } catch (e) {
+        // ignore storage parse error
+      }
+    }
+  }, []);
 
   // Check URL hash or query to jump directly to Step 2 if user clicked Checkout in drawer
   useEffect(() => {
@@ -134,6 +163,105 @@ function CartPageContent() {
   const items = cart?.items || [];
   const itemsCount = cart?.items_count || 0;
   const subtotal = Number(cart?.subtotal || 0);
+
+  // Dynamically compute coupon discount whenever cart subtotal changes
+  const { discountAmount, couponMinNotMet } = useMemo(() => {
+    if (!appliedCoupon || subtotal <= 0) {
+      return { discountAmount: 0, couponMinNotMet: false };
+    }
+    const minOrder = Number(appliedCoupon.min_order_value || 0);
+    if (minOrder > 0 && subtotal < minOrder) {
+      return { discountAmount: 0, couponMinNotMet: true };
+    }
+
+    let rawDiscount = 0;
+    if (appliedCoupon.discount_type === 'percentage') {
+      rawDiscount = (subtotal * Number(appliedCoupon.discount_value || 0)) / 100;
+      if (appliedCoupon.max_discount && Number(appliedCoupon.max_discount) > 0) {
+        rawDiscount = Math.min(rawDiscount, Number(appliedCoupon.max_discount));
+      }
+    } else {
+      rawDiscount = Number(appliedCoupon.discount_value || 0);
+    }
+
+    const finalDisc = Number(Math.min(rawDiscount, subtotal).toFixed(2));
+    return { discountAmount: finalDisc, couponMinNotMet: false };
+  }, [appliedCoupon, subtotal]);
+
+  const finalTotal = useMemo(
+    () => Math.max(0, Number((subtotal - discountAmount).toFixed(2))),
+    [subtotal, discountAmount]
+  );
+
+  // Apply Coupon Handler
+  const handleApplyCoupon = async (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    const cleanCode = couponInput.trim().toUpperCase();
+    if (!cleanCode) {
+      const msg = isRtl ? 'يرجى كتابة كود الخصم أولاً' : 'Please enter a coupon code';
+      setCouponError(msg);
+      toast?.error?.(msg);
+      return;
+    }
+
+    setCouponLoading(true);
+    setCouponError('');
+    try {
+      const apiHost = getApiHost();
+      const res = await fetch(`${apiHost}/api/v1/cms/coupons/validate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: cleanCode,
+          customer_phone: formData.customer_phone?.trim() || '',
+          customer_email: formData.customer_email?.trim() || '',
+          subtotal,
+          locale: lang,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json?.success && json?.data) {
+        setAppliedCoupon(json.data);
+        setCouponInput(json.data.code);
+        setCouponError('');
+        if (typeof window !== 'undefined') {
+          sessionStorage.setItem('trendline_applied_coupon', JSON.stringify(json.data));
+        }
+        toast?.success?.(
+          isRtl
+            ? `تم تطبيق كود الخصم (${json.data.code}) بنجاح! وفرت ${Number(json.data.discount_amount || 0).toLocaleString()} ج.م`
+            : `Coupon (${json.data.code}) applied! You saved ${Number(json.data.discount_amount || 0).toLocaleString()} EGP`
+        );
+      } else {
+        const rawErr =
+          json?.message ||
+          (isRtl ? 'كود الخصم غير صالح أو انتهت صلاحيته' : 'Invalid or expired coupon code');
+        const errMsg = translateSystemMessage(rawErr, lang);
+        setAppliedCoupon(null);
+        if (typeof window !== 'undefined') {
+          sessionStorage.removeItem('trendline_applied_coupon');
+        }
+        setCouponError(errMsg);
+        toast?.error?.(errMsg);
+      }
+    } catch (err) {
+      const errMsg = isRtl ? 'تعذر التحقق من كود الخصم، حاول مرة أخرى' : 'Failed to validate coupon';
+      setCouponError(errMsg);
+      toast?.error?.(errMsg);
+    } finally {
+      setCouponLoading(false);
+    }
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponInput('');
+    setCouponError('');
+    if (typeof window !== 'undefined') {
+      sessionStorage.removeItem('trendline_applied_coupon');
+    }
+    toast?.info?.(isRtl ? 'تم إزالة كود الخصم' : 'Coupon removed');
+  };
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -175,6 +303,22 @@ function CartPageContent() {
       toast?.error?.(isRtl ? 'يرجى إدخال رقم الهاتف للتواصل' : 'Please enter phone number');
       return;
     }
+    if (!formData.customer_email.trim()) {
+      toast?.error?.(
+        isRtl
+          ? 'يرجى إدخال البريد الإلكتروني لإرسال فاتورة وتحديثات الطلب'
+          : 'Please enter your email address to receive order receipt & updates'
+      );
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.customer_email.trim())) {
+      toast?.error?.(
+        isRtl
+          ? 'يرجى إدخال بريد إلكتروني صحيح (مثال: name@example.com)'
+          : 'Please enter a valid email address'
+      );
+      return;
+    }
     if (!formData.city.trim()) {
       toast?.error?.(isRtl ? 'يرجى إدخال المدينة أو المنطقة' : 'Please enter city/area');
       return;
@@ -211,17 +355,18 @@ function CartPageContent() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          customer_name: formData.customer_name,
-          customer_phone: formData.customer_phone,
-          customer_phone_2: formData.customer_phone_2,
-          customer_email: formData.customer_email,
+          customer_name: formData.customer_name.trim(),
+          customer_phone: formData.customer_phone.trim(),
+          customer_phone_2: formData.customer_phone_2.trim(),
+          customer_email: formData.customer_email.trim(),
           governorate: formData.governorate,
-          city: formData.city,
+          city: formData.city.trim(),
           street_address: formData.street_address.trim(),
           landmark: formData.landmark.trim(),
           order_notes: formData.order_notes,
           locale: lang,
           payment_method: formData.payment_method || 'cod',
+          coupon_code: appliedCoupon && !couponMinNotMet ? appliedCoupon.code : undefined,
           cart_items: checkoutItems,
         }),
       });
@@ -230,6 +375,11 @@ function CartPageContent() {
       if (res.ok && resJson.success && resJson.data) {
         const orderData = resJson.data;
         const orderNum = orderData.order_number || orderData.id;
+        setAppliedCoupon(null);
+        setCouponInput('');
+        if (typeof window !== 'undefined') {
+          sessionStorage.removeItem('trendline_applied_coupon');
+        }
         await clearCart();
         toast?.success?.(
           isRtl
@@ -238,7 +388,13 @@ function CartPageContent() {
         );
         router.push(formatLangHref(`/order-status?order_number=${encodeURIComponent(orderNum)}&status=success`, lang));
       } else {
-        toast?.error?.(resJson.message || (isRtl ? 'تعذر إتمام الطلب، يرجى مراجعة البيانات' : 'Checkout failed'));
+        const rawErrMessage =
+          resJson.message || (isRtl ? 'تعذر إتمام الطلب، يرجى مراجعة البيانات' : 'Checkout failed');
+        const errMessage = translateSystemMessage(rawErrMessage, lang);
+        if (appliedCoupon && /كوبون|خصم|coupon/i.test(errMessage)) {
+          setCouponError(errMessage);
+        }
+        toast?.error?.(errMessage);
       }
     } catch (err) {
       console.error('Checkout error:', err);
@@ -584,6 +740,29 @@ function CartPageContent() {
                         </div>
                       </div>
 
+                      {/* Customer Email */}
+                      <div className="field-group full-width">
+                        <label htmlFor="customer_email">
+                          {isRtl
+                            ? 'البريد الإلكتروني (لإرسال فاتورة الطلب ومتابعة الشحن) *'
+                            : 'Email Address (For Receipt & Order Updates) *'}
+                        </label>
+                        <div className="input-wrap email-input-wrap">
+                          <FaEnvelope className="f-icon email-icon" />
+                          <input
+                            id="customer_email"
+                            name="customer_email"
+                            type="email"
+                            required
+                            dir="ltr"
+                            className="email-ltr-field"
+                            placeholder="example@email.com"
+                            value={formData.customer_email}
+                            onChange={handleInputChange}
+                          />
+                        </div>
+                      </div>
+
                       {/* ================= ADVANCED SEARCHABLE GOVERNORATE SELECTOR ================= */}
                       <div className="field-group" ref={govDropdownRef}>
                         <label htmlFor="gov-selector-btn">
@@ -884,6 +1063,112 @@ function CartPageContent() {
                   </div>
 
                   {/* =========================================================
+                      PROMO / COUPON CODE BOX (SYNCED WITH /admin/coupons)
+                      ========================================================= */}
+                  <div className="summary-coupon-box">
+                    <div className="coupon-box-label">
+                      <FaTicket className="coupon-ico" />
+                      <span>{isRtl ? 'كود الخصم / الكوبون' : 'Discount / Promo Code'}</span>
+                    </div>
+
+                    {!appliedCoupon ? (
+                      <div className="coupon-input-group">
+                        <input
+                          type="text"
+                          dir="ltr"
+                          className={`coupon-code-input ${couponError ? 'has-error' : ''}`}
+                          placeholder={isRtl ? 'أدخل كود الخصم (مثال: TRD20)' : 'Enter promo code'}
+                          value={couponInput}
+                          onChange={(e) => {
+                            setCouponInput(e.target.value.toUpperCase());
+                            if (couponError) setCouponError('');
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleApplyCoupon(e);
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="btn-apply-coupon"
+                          disabled={couponLoading || !couponInput.trim()}
+                          onClick={handleApplyCoupon}
+                        >
+                          {couponLoading
+                            ? (isRtl ? 'جاري التحقق...' : 'Checking...')
+                            : (isRtl ? 'تطبيق' : 'Apply')}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className={`applied-coupon-banner ${couponMinNotMet ? 'is-warning' : ''}`}>
+                        <div className="ac-main">
+                          <div className="ac-badge-icon">
+                            <FaCheck size={11} />
+                          </div>
+                          <div className="ac-details">
+                            <div className="ac-code-line">
+                              <strong className="ac-code" dir="ltr">{appliedCoupon.code}</strong>
+                              <span className="ac-rate-tag">
+                                {appliedCoupon.discount_type === 'percentage'
+                                  ? `${appliedCoupon.discount_value}% ${isRtl ? 'خصم' : 'OFF'}`
+                                  : `${Number(appliedCoupon.discount_value).toLocaleString()} ${currencyLabel}`}
+                              </span>
+                            </div>
+                            {appliedCoupon.name_ar && appliedCoupon.name_ar !== appliedCoupon.code && (
+                              <span className="ac-title">
+                                {isRtl ? appliedCoupon.name_ar : appliedCoupon.name_en || appliedCoupon.name_ar}
+                              </span>
+                            )}
+                            {couponMinNotMet ? (
+                              <span className="ac-min-warn">
+                                {isRtl
+                                  ? `الحد الأدنى لتفعيل الكوبون ${Number(appliedCoupon.min_order_value).toLocaleString()} ${currencyLabel}`
+                                  : `Min order ${Number(appliedCoupon.min_order_value).toLocaleString()} ${currencyLabel}`}
+                              </span>
+                            ) : appliedCoupon.pending_first_order_check ? (
+                              <span className="ac-note">
+                                {isRtl ? 'مخصص للطلب الأول — يُتحقق من الرقم عند الإتمام' : 'First-order promo — verified at submit'}
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          className="btn-remove-coupon"
+                          onClick={handleRemoveCoupon}
+                          title={isRtl ? 'إلغاء كود الخصم' : 'Remove coupon'}
+                        >
+                          <FaXmark size={13} />
+                        </button>
+                      </div>
+                    )}
+
+                    {couponError && (
+                      <p className="coupon-feedback-error">{couponError}</p>
+                    )}
+                  </div>
+
+                  {/* Applied Discount Summary Line */}
+                  {discountAmount > 0 && appliedCoupon && (
+                    <div className="summary-row summary-discount-row">
+                      <span className="disc-label">
+                        <FaTag size={12} />
+                        <span>
+                          {isRtl
+                            ? `قيمة الخصم (${appliedCoupon.code})`
+                            : `Discount (${appliedCoupon.code})`}
+                        </span>
+                      </span>
+                      <strong className="disc-value" dir="ltr">
+                        - {discountAmount.toLocaleString()} {currencyLabel}
+                      </strong>
+                    </div>
+                  )}
+
+                  {/* =========================================================
                       USER SPECIFIED SHIPPING NOTICE (EXACT REQUIREMENT)
                       ========================================================= */}
                   <div className="shipping-notice-banner">
@@ -904,13 +1189,27 @@ function CartPageContent() {
                   </div>
 
                   {/* Total Line */}
-                  <div className="summary-total-box">
+                  <div className={`summary-total-box ${discountAmount > 0 ? 'has-discount' : ''}`}>
                     <div className="total-title">
                       <span>{isRtl ? 'إجمالي المنتجات' : 'Products Total'}</span>
                       <small>{isRtl ? '(غير شامل مصاريف الشحن)' : '(Excludes Shipping Fee)'}</small>
+                      {discountAmount > 0 && (
+                        <span className="saved-pill">
+                          {isRtl
+                            ? `وفرت ${discountAmount.toLocaleString()} ${currencyLabel}`
+                            : `Saved ${discountAmount.toLocaleString()} ${currencyLabel}`}
+                        </span>
+                      )}
                     </div>
-                    <div className="total-number">
-                      {subtotal.toLocaleString()} <span>{currencyLabel}</span>
+                    <div className="total-price-stack">
+                      {discountAmount > 0 && (
+                        <span className="old-subtotal-strike">
+                          {subtotal.toLocaleString()} {currencyLabel}
+                        </span>
+                      )}
+                      <div className="total-number">
+                        {finalTotal.toLocaleString()} <span>{currencyLabel}</span>
+                      </div>
                     </div>
                   </div>
 
@@ -927,6 +1226,16 @@ function CartPageContent() {
                     <div className="trust-item">
                       <FaClock className="t-icon" />
                       <span>{isRtl ? 'تأكيد فوري للشحن والتوصيل' : 'Prompt delivery coordination'}</span>
+                    </div>
+                    <div className="trust-item">
+                      <FaShieldHalved className="t-icon" />
+                      <Link
+                        href={formatLangHref('/terms', lang)}
+                        target="_blank"
+                        style={{ color: '#0057C2', fontWeight: 800, textDecoration: 'underline' }}
+                      >
+                        {isRtl ? 'الاطلاع على الشروط والأحكام وسياسة الضمان' : 'View Terms & Warranty Policy'}
+                      </Link>
                     </div>
                   </div>
 
