@@ -262,6 +262,7 @@ export default function AdminProductsPage() {
   const sortSelectOptions = useMemo(() => [
     { value: 'created_at_desc', label: 'الأحدث إضافة', icon: <FaArrowDownWideShort /> },
     { value: 'created_at_asc', label: 'الأقدم أولاً', icon: <FaArrowUpWideShort /> },
+    { value: 'rating', label: 'الأعلى تقييماً ⭐', icon: <FaStar style={{ color: '#f59e0b' }} /> },
     { value: 'price_asc', label: 'السعر: من الأقل للأعلى', icon: <FaArrowUp19 /> },
     { value: 'price_desc', label: 'السعر: من الأعلى للأقل', icon: <FaArrowDown91 /> },
     { value: 'stock_desc', label: 'المخزون: الأكثر توفراً', icon: <FaBoxesStacked /> },
@@ -1067,6 +1068,29 @@ export default function AdminProductsPage() {
                         <span className="sku-tag" title={product.sku}>
                           SKU: {product.sku}
                         </span>
+                        <Link
+                          href={`/admin/products/edit/${encodeURIComponent(product.id)}#reviews`}
+                          title="عرض وتعديل تقييمات ومراجعات المنتج"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            background: '#fffbeb',
+                            border: '1px solid #fde68a',
+                            color: '#b45309',
+                            padding: '2px 8px',
+                            borderRadius: '999px',
+                            fontSize: '11px',
+                            fontWeight: 800,
+                            textDecoration: 'none',
+                          }}
+                        >
+                          <FaStar style={{ color: '#f59e0b', fontSize: '10px' }} />
+                          <span>{Number(product.rating_avg || 5).toFixed(1)}</span>
+                          <span style={{ color: '#92400e', fontWeight: 700 }}>
+                            ({Number(product.reviews_count || 0)})
+                          </span>
+                        </Link>
                       </div>
 
                       {/* Pricing Section */}

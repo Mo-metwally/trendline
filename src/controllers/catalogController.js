@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
-const { Op } = require('sequelize');
+const crypto = require('crypto');
+const { Op, QueryTypes } = require('sequelize');
 const {
   Product,
   Category,
@@ -391,6 +392,7 @@ class CatalogController {
             as: 'reviews',
             where: { is_approved: true },
             required: false,
+            attributes: { exclude: ['client_token'] },
           },
         ],
       });
@@ -406,6 +408,11 @@ class CatalogController {
           if (!a.is_primary && b.is_primary) return 1;
           return (a.sort_order || 0) - (b.sort_order || 0);
         });
+      }
+      if (Array.isArray(localized.reviews)) {
+        localized.reviews.sort(
+          (a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
+        );
       }
 
       return res.status(200).json({
@@ -2925,26 +2932,578 @@ class CatalogController {
     }
   }
 
-  // =================== REVIEWS ===================
+  // =================== REVIEWS & RATINGS ===================
 
+  static hashReviewToken(rawToken) {
+    if (!rawToken || typeof rawToken !== 'string' || !rawToken.trim()) return null;
+    return crypto.createHash('sha256').update(rawToken.trim()).digest('hex');
+  }
+
+  static sanitizeReview(reviewInstance) {
+    if (!reviewInstance) return null;
+    const plain = typeof reviewInstance.toJSON === 'function' ? reviewInstance.toJSON() : { ...reviewInstance };
+    delete plain.client_token;
+    return plain;
+  }
+
+  static async recalculateProductRating(productId, transaction = null) {
+    const rows = await sequelize.query(
+      `SELECT COUNT(*)::int AS cnt, COALESCE(ROUND(AVG(rating)::numeric, 2), 0) AS avg_rating
+       FROM product_reviews
+       WHERE product_id = :productId AND is_approved = true`,
+      {
+        replacements: { productId: String(productId) },
+        type: QueryTypes.SELECT,
+        transaction,
+      }
+    );
+
+    const cnt = Number(rows?.[0]?.cnt || 0);
+    const avg = cnt > 0 ? Number(Number(rows?.[0]?.avg_rating || 0).toFixed(2)) : 0;
+
+    await Product.update(
+      {
+        reviews_count: cnt,
+        rating_avg: cnt > 0 ? avg.toFixed(2) : '5.00',
+      },
+      {
+        where: { id: String(productId) },
+        transaction,
+      }
+    );
+
+    return {
+      reviews_count: cnt,
+      rating_avg: cnt > 0 ? avg : 0,
+    };
+  }
+
+  /**
+   * Submit or Update Customer Review (Public Storefront)
+   * POST /api/v1/catalog/reviews
+   */
   static async submitReview(req, res, next) {
+    const t = await sequelize.transaction();
     try {
-      const { product_id, guest_name, guest_phone, rating, comment, language } = req.body;
-      const review = await ProductReview.create({
+      const {
         product_id,
         guest_name,
         guest_phone,
         rating,
         comment,
-        language: language || 'ar',
-        is_approved: false, // Moderated by default
+        language,
+        client_token,
+      } = req.body || {};
+
+      if (!product_id || !String(product_id).trim()) {
+        await t.rollback();
+        return res.status(400).json({
+          success: false,
+          message: 'معرّف المنتج مطلوب لإضافة التقييم',
+        });
+      }
+
+      const cleanName = String(guest_name || '').trim();
+      if (cleanName.length < 2) {
+        await t.rollback();
+        return res.status(400).json({
+          success: false,
+          message: 'يرجى إدخال اسمك بشكل صحيح (حرفين على الأقل)',
+        });
+      }
+
+      const parsedRating = Math.round(Number(rating));
+      if (!Number.isFinite(parsedRating) || parsedRating < 1 || parsedRating > 5) {
+        await t.rollback();
+        return res.status(400).json({
+          success: false,
+          message: 'يرجى اختيار التقييم من 1 إلى 5 نجوم',
+        });
+      }
+
+      const cleanComment = String(comment || '').trim();
+      if (cleanComment.length < 3) {
+        await t.rollback();
+        return res.status(400).json({
+          success: false,
+          message: 'يرجى كتابة تعليقك أو رأيك في المنتج',
+        });
+      }
+
+      const product = await Product.findByPk(String(product_id).trim(), {
+        attributes: ['id'],
+        transaction: t,
       });
-      return res.status(201).json({
+
+      if (!product) {
+        await t.rollback();
+        return res.status(404).json({
+          success: false,
+          message: 'المنتج غير موجود',
+        });
+      }
+
+      const tokenHash = CatalogController.hashReviewToken(client_token);
+      const safeLang = language === 'en' ? 'en' : 'ar';
+      const cleanPhone = guest_phone ? String(guest_phone).trim().slice(0, 30) : null;
+
+      let review = null;
+      let isUpdated = false;
+
+      if (tokenHash) {
+        review = await ProductReview.findOne({
+          where: {
+            product_id: product.id,
+            client_token: tokenHash,
+          },
+          transaction: t,
+        });
+      }
+
+      if (review) {
+        isUpdated = true;
+        await review.update(
+          {
+            guest_name: cleanName.slice(0, 100),
+            guest_phone: cleanPhone || review.guest_phone,
+            rating: parsedRating,
+            comment: cleanComment.slice(0, 2000),
+            language: safeLang,
+            is_approved: true,
+          },
+          { transaction: t }
+        );
+      } else {
+        review = await ProductReview.create(
+          {
+            product_id: product.id,
+            guest_name: cleanName.slice(0, 100),
+            guest_phone: cleanPhone,
+            rating: parsedRating,
+            comment: cleanComment.slice(0, 2000),
+            language: safeLang,
+            is_approved: true,
+            client_token: tokenHash,
+          },
+          { transaction: t }
+        );
+      }
+
+      const stats = await CatalogController.recalculateProductRating(product.id, t);
+      await t.commit();
+
+      return res.status(isUpdated ? 200 : 201).json({
         success: true,
-        message: 'Review submitted and waiting for moderation approval',
-        data: review,
+        is_updated: isUpdated,
+        message: isUpdated ? 'تم تحديث تقييمك ومراجعتك بنجاح' : 'تم تسجيل تقييمك ومراجعتك بنجاح',
+        data: CatalogController.sanitizeReview(review),
+        product_stats: stats,
       });
     } catch (error) {
+      await t.rollback();
+      next(error);
+    }
+  }
+
+  /**
+   * Update Customer's Own Review (Verified via localStorage client_token)
+   * PUT /api/v1/catalog/reviews/:reviewId
+   */
+  static async updateUserReview(req, res, next) {
+    const t = await sequelize.transaction();
+    try {
+      const { reviewId } = req.params;
+      const { guest_name, guest_phone, rating, comment, language, client_token } = req.body || {};
+
+      const tokenHash = CatalogController.hashReviewToken(
+        client_token || req.headers['x-review-token']
+      );
+      if (!tokenHash) {
+        await t.rollback();
+        return res.status(403).json({
+          success: false,
+          message: 'غير مصرح بتعديل هذا التقييم من هذا المتصفح',
+        });
+      }
+
+      const review = await ProductReview.findByPk(reviewId, { transaction: t });
+      if (!review) {
+        await t.rollback();
+        return res.status(404).json({
+          success: false,
+          message: 'التقييم غير موجود أو تم حذفه',
+        });
+      }
+
+      if (!review.client_token || review.client_token !== tokenHash) {
+        await t.rollback();
+        return res.status(403).json({
+          success: false,
+          message: 'يمكنك فقط تعديل التقييم المسجل من نفس المتصفح أو الجهاز',
+        });
+      }
+
+      const cleanName = String(guest_name ?? review.guest_name ?? '').trim();
+      if (cleanName.length < 2) {
+        await t.rollback();
+        return res.status(400).json({
+          success: false,
+          message: 'يرجى إدخال اسمك بشكل صحيح (حرفين على الأقل)',
+        });
+      }
+
+      const parsedRating = Math.round(Number(rating ?? review.rating));
+      if (!Number.isFinite(parsedRating) || parsedRating < 1 || parsedRating > 5) {
+        await t.rollback();
+        return res.status(400).json({
+          success: false,
+          message: 'يرجى اختيار التقييم من 1 إلى 5 نجوم',
+        });
+      }
+
+      const cleanComment = String(comment ?? review.comment ?? '').trim();
+      if (cleanComment.length < 3) {
+        await t.rollback();
+        return res.status(400).json({
+          success: false,
+          message: 'يرجى كتابة تعليقك أو رأيك في المنتج',
+        });
+      }
+
+      await review.update(
+        {
+          guest_name: cleanName.slice(0, 100),
+          guest_phone:
+            guest_phone !== undefined
+              ? guest_phone
+                ? String(guest_phone).trim().slice(0, 30)
+                : null
+              : review.guest_phone,
+          rating: parsedRating,
+          comment: cleanComment.slice(0, 2000),
+          language: language === 'en' ? 'en' : language === 'ar' ? 'ar' : review.language,
+          is_approved: true,
+        },
+        { transaction: t }
+      );
+
+      const stats = await CatalogController.recalculateProductRating(review.product_id, t);
+      await t.commit();
+
+      return res.status(200).json({
+        success: true,
+        message: 'تم تعديل تقييمك بنجاح',
+        data: CatalogController.sanitizeReview(review),
+        product_stats: stats,
+      });
+    } catch (error) {
+      await t.rollback();
+      next(error);
+    }
+  }
+
+  /**
+   * Delete Customer's Own Review (Verified via localStorage client_token)
+   * DELETE /api/v1/catalog/reviews/:reviewId
+   */
+  static async deleteUserReview(req, res, next) {
+    const t = await sequelize.transaction();
+    try {
+      const { reviewId } = req.params;
+      const rawToken =
+        req.body?.client_token || req.headers['x-review-token'] || req.query?.client_token;
+      const tokenHash = CatalogController.hashReviewToken(rawToken);
+
+      if (!tokenHash) {
+        await t.rollback();
+        return res.status(403).json({
+          success: false,
+          message: 'غير مصرح بحذف هذا التقييم من هذا المتصفح',
+        });
+      }
+
+      const review = await ProductReview.findByPk(reviewId, { transaction: t });
+      if (!review) {
+        await t.rollback();
+        return res.status(404).json({
+          success: false,
+          message: 'التقييم غير موجود أو تم حذفه مسبقاً',
+        });
+      }
+
+      if (!review.client_token || review.client_token !== tokenHash) {
+        await t.rollback();
+        return res.status(403).json({
+          success: false,
+          message: 'يمكنك فقط حذف التقييم المسجل من نفس المتصفح أو الجهاز',
+        });
+      }
+
+      const productId = review.product_id;
+      await review.destroy({ transaction: t });
+
+      const stats = await CatalogController.recalculateProductRating(productId, t);
+      await t.commit();
+
+      return res.status(200).json({
+        success: true,
+        message: 'تم حذف تقييمك بنجاح',
+        deleted_id: Number(reviewId),
+        product_stats: stats,
+      });
+    } catch (error) {
+      await t.rollback();
+      next(error);
+    }
+  }
+
+  /**
+   * Admin: Get All Reviews for a Product (Approved + Hidden)
+   * GET /api/v1/catalog/products/:id/reviews
+   */
+  static async getAdminProductReviews(req, res, next) {
+    try {
+      const { id } = req.params;
+      const product = await Product.findByPk(id, {
+        attributes: ['id', 'name_ar', 'name_en', 'rating_avg', 'reviews_count'],
+      });
+
+      if (!product) {
+        return res.status(404).json({ success: false, message: 'المنتج غير موجود' });
+      }
+
+      const reviews = await ProductReview.findAll({
+        where: { product_id: product.id },
+        attributes: { exclude: ['client_token'] },
+        order: [['created_at', 'DESC']],
+      });
+
+      return res.status(200).json({
+        success: true,
+        data: reviews.map((r) => CatalogController.sanitizeReview(r)),
+        product_stats: {
+          rating_avg: Number(product.rating_avg || 0),
+          reviews_count: Number(product.reviews_count || 0),
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Admin: Create a Review Directly for a Product
+   * POST /api/v1/catalog/admin/reviews
+   */
+  static async adminCreateReview(req, res, next) {
+    const t = await sequelize.transaction();
+    try {
+      const { product_id, guest_name, rating, comment, language, is_approved = true } = req.body || {};
+
+      if (!product_id) {
+        await t.rollback();
+        return res.status(400).json({ success: false, message: 'معرّف المنتج مطلوب' });
+      }
+
+      const product = await Product.findByPk(String(product_id).trim(), {
+        attributes: ['id'],
+        transaction: t,
+      });
+      if (!product) {
+        await t.rollback();
+        return res.status(404).json({ success: false, message: 'المنتج غير موجود' });
+      }
+
+      const cleanName = String(guest_name || '').trim();
+      if (cleanName.length < 2) {
+        await t.rollback();
+        return res.status(400).json({ success: false, message: 'يرجى إدخال اسم صاحب التقييم' });
+      }
+
+      const parsedRating = Math.round(Number(rating));
+      if (!Number.isFinite(parsedRating) || parsedRating < 1 || parsedRating > 5) {
+        await t.rollback();
+        return res.status(400).json({ success: false, message: 'يرجى تحديد التقييم من 1 إلى 5 نجوم' });
+      }
+
+      const cleanComment = String(comment || '').trim();
+      if (cleanComment.length < 2) {
+        await t.rollback();
+        return res.status(400).json({ success: false, message: 'يرجى إدخال نص المراجعة' });
+      }
+
+      const review = await ProductReview.create(
+        {
+          product_id: product.id,
+          guest_name: cleanName.slice(0, 100),
+          rating: parsedRating,
+          comment: cleanComment.slice(0, 2000),
+          language: language === 'en' ? 'en' : 'ar',
+          is_approved: Boolean(is_approved),
+        },
+        { transaction: t }
+      );
+
+      const stats = await CatalogController.recalculateProductRating(product.id, t);
+      await t.commit();
+
+      return res.status(201).json({
+        success: true,
+        message: 'تمت إضافة المراجعة وتحديث تقييم المنتج بنجاح',
+        data: CatalogController.sanitizeReview(review),
+        product_stats: stats,
+      });
+    } catch (error) {
+      await t.rollback();
+      next(error);
+    }
+  }
+
+  /**
+   * Admin: Edit Any Review (Rating, Reviewer Name, Comment, Visibility)
+   * PUT /api/v1/catalog/admin/reviews/:reviewId
+   */
+  static async adminUpdateReview(req, res, next) {
+    const t = await sequelize.transaction();
+    try {
+      const { reviewId } = req.params;
+      const { guest_name, rating, comment, is_approved } = req.body || {};
+
+      const review = await ProductReview.findByPk(reviewId, { transaction: t });
+      if (!review) {
+        await t.rollback();
+        return res.status(404).json({ success: false, message: 'المراجعة غير موجودة' });
+      }
+
+      const nextName =
+        guest_name !== undefined ? String(guest_name).trim() : review.guest_name;
+      if (nextName.length < 2) {
+        await t.rollback();
+        return res.status(400).json({ success: false, message: 'اسم صاحب التقييم يجب ألا يقل عن حرفين' });
+      }
+
+      const nextRating =
+        rating !== undefined ? Math.round(Number(rating)) : Number(review.rating);
+      if (!Number.isFinite(nextRating) || nextRating < 1 || nextRating > 5) {
+        await t.rollback();
+        return res.status(400).json({ success: false, message: 'التقييم يجب أن يكون بين 1 و 5 نجوم' });
+      }
+
+      const nextComment =
+        comment !== undefined ? String(comment).trim() : String(review.comment || '');
+      if (nextComment.length < 2) {
+        await t.rollback();
+        return res.status(400).json({ success: false, message: 'يرجى كتابة نص المراجعة' });
+      }
+
+      await review.update(
+        {
+          guest_name: nextName.slice(0, 100),
+          rating: nextRating,
+          comment: nextComment.slice(0, 2000),
+          is_approved: is_approved !== undefined ? Boolean(is_approved) : review.is_approved,
+        },
+        { transaction: t }
+      );
+
+      const stats = await CatalogController.recalculateProductRating(review.product_id, t);
+      await t.commit();
+
+      return res.status(200).json({
+        success: true,
+        message: 'تم حفظ تعديلات المراجعة وتحديث تقييم المنتج',
+        data: CatalogController.sanitizeReview(review),
+        product_stats: stats,
+      });
+    } catch (error) {
+      await t.rollback();
+      next(error);
+    }
+  }
+
+  /**
+   * Admin: Delete Any Review
+   * DELETE /api/v1/catalog/admin/reviews/:reviewId
+   */
+  static async adminDeleteReview(req, res, next) {
+    const t = await sequelize.transaction();
+    try {
+      const { reviewId } = req.params;
+      const review = await ProductReview.findByPk(reviewId, { transaction: t });
+      if (!review) {
+        await t.rollback();
+        return res.status(404).json({ success: false, message: 'المراجعة غير موجودة' });
+      }
+
+      const productId = review.product_id;
+      await review.destroy({ transaction: t });
+
+      const stats = await CatalogController.recalculateProductRating(productId, t);
+      await t.commit();
+
+      return res.status(200).json({
+        success: true,
+        message: 'تم حذف المراجعة وتحديث تقييم المنتج بنجاح',
+        deleted_id: Number(reviewId),
+        product_stats: stats,
+      });
+    } catch (error) {
+      await t.rollback();
+      next(error);
+    }
+  }
+
+  /**
+   * Admin: Manually Update or Recalculate Product Rating Average
+   * PATCH /api/v1/catalog/products/:id/rating
+   */
+  static async adminUpdateProductRating(req, res, next) {
+    const t = await sequelize.transaction();
+    try {
+      const { id } = req.params;
+      const { rating_avg, recalculate } = req.body || {};
+
+      const product = await Product.findByPk(id, { transaction: t });
+      if (!product) {
+        await t.rollback();
+        return res.status(404).json({ success: false, message: 'المنتج غير موجود' });
+      }
+
+      if (recalculate) {
+        const stats = await CatalogController.recalculateProductRating(product.id, t);
+        await t.commit();
+        return res.status(200).json({
+          success: true,
+          message: 'تمت إعادة حساب التقييم تلقائياً من مراجعات العملاء',
+          product_stats: stats,
+        });
+      }
+
+      const parsedAvg = Number(rating_avg);
+      if (!Number.isFinite(parsedAvg) || parsedAvg < 1 || parsedAvg > 5) {
+        await t.rollback();
+        return res.status(400).json({
+          success: false,
+          message: 'يجب أن يكون التقييم العام للمنتج بين 1.0 و 5.0',
+        });
+      }
+
+      await product.update(
+        { rating_avg: parsedAvg.toFixed(2) },
+        { transaction: t }
+      );
+      await t.commit();
+
+      return res.status(200).json({
+        success: true,
+        message: 'تم تحديث التقييم العام للمنتج بنجاح',
+        product_stats: {
+          rating_avg: Number(parsedAvg.toFixed(2)),
+          reviews_count: Number(product.reviews_count || 0),
+        },
+      });
+    } catch (error) {
+      await t.rollback();
       next(error);
     }
   }

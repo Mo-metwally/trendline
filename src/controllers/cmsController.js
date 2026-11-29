@@ -744,16 +744,43 @@ class CmsController {
   static async submitContact(req, res, next) {
     try {
       const { full_name, email, phone, message, locale } = req.body;
+      const isEn = (locale || req.locale) === 'en';
+
+      const cleanName = String(full_name || '').trim();
+      const cleanEmail = String(email || '').trim().toLowerCase();
+      const cleanPhone = String(phone || '').trim();
+      const cleanMessage = String(message || '').trim();
+
+      if (!cleanName || !cleanPhone || !cleanEmail || !cleanMessage) {
+        return res.status(400).json({
+          success: false,
+          message: isEn
+            ? 'Please fill in all required fields (Full Name, Phone / WhatsApp, Email, and Message)'
+            : 'يرجى ملء جميع الحقول المطلوبة (الاسم بالكامل، رقم الهاتف / واتساب، البريد الإلكتروني، وتفاصيل الرسالة)',
+        });
+      }
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+        return res.status(400).json({
+          success: false,
+          message: isEn
+            ? 'Please enter a valid email address'
+            : 'يرجى إدخال صيغة بريد إلكتروني صحيحة',
+        });
+      }
+
       const contact = await ContactMessage.create({
-        full_name,
-        email,
-        phone,
-        message,
+        full_name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        message: cleanMessage,
         locale: locale || req.locale || 'ar',
       });
       return res.status(201).json({
         success: true,
-        message: req.locale === 'en' ? 'Message sent successfully' : 'تم استلام رسالتكم بنجاح وسيتواصل معكم فريقنا قريباً',
+        message: isEn
+          ? 'Message sent successfully'
+          : 'تم استلام رسالتكم بنجاح وسيتواصل معكم فريقنا قريباً',
         data: contact,
       });
     } catch (error) {

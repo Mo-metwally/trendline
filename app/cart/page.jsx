@@ -109,6 +109,7 @@ function CartPageContent() {
     order_notes: '',
     payment_method: 'cod', // 'cod' | 'credit_card' | 'wallet' | 'instapay'
   });
+  const [invalidField, setInvalidField] = useState('');
 
   // Coupon State
   const [couponInput, setCouponInput] = useState('');
@@ -266,10 +267,16 @@ function CartPageContent() {
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
+    if (invalidField === name) {
+      setInvalidField('');
+    }
   };
 
   const handleSelectGovernorate = (govName) => {
     setFormData((prev) => ({ ...prev, governorate: govName }));
+    if (invalidField === 'governorate') {
+      setInvalidField('');
+    }
     setGovDropdownOpen(false);
     setGovSearch('');
   };
@@ -291,44 +298,231 @@ function CartPageContent() {
     window.scrollTo({ top: 120, behavior: 'smooth' });
   };
 
-  // Submit Order in Step 2
+  // Normalize Arabic/Hindi digits & separators for accurate phone validation
+  const normalizePhoneDigits = (raw = '') => {
+    const arabicIndic = '٠١٢٣٤٥٦٧٨٩';
+    const easternArabic = '۰۱۲۳۴۵۶۷۸۹';
+    return String(raw)
+      .replace(/[٠-٩]/g, (d) => String(arabicIndic.indexOf(d)))
+      .replace(/[۰-۹]/g, (d) => String(easternArabic.indexOf(d)))
+      .replace(/[\s\-().]/g, '')
+      .trim();
+  };
+
+  const isValidEgyptPhone = (raw = '') => {
+    const cleaned = normalizePhoneDigits(raw);
+    // Egyptian mobile (010/011/012/015 with optional +20 or 0020) or Egyptian landline (02/03/04x..09x)
+    return /^(?:(?:\+|00)?20|0)?1[0125]\d{8}$/.test(cleaned) || /^(?:(?:\+|00)?20|0)[2-9]\d{7,8}$/.test(cleaned);
+  };
+
+  const focusField = (fieldId, fieldName) => {
+    setInvalidField(fieldName);
+    if (typeof document !== 'undefined') {
+      const el = document.getElementById(fieldId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => el.focus?.(), 180);
+      }
+    }
+  };
+
+  // Submit Order in Step 2 (Comprehensive Toast Validations)
   const handleCheckoutSubmit = async (e) => {
     e.preventDefault();
+    setInvalidField('');
 
-    if (!formData.customer_name.trim()) {
-      toast?.error?.(isRtl ? 'يرجى إدخال اسم المستلم' : 'Please enter recipient name');
-      return;
-    }
-    if (!formData.customer_phone.trim()) {
-      toast?.error?.(isRtl ? 'يرجى إدخال رقم الهاتف للتواصل' : 'Please enter phone number');
-      return;
-    }
-    if (!formData.customer_email.trim()) {
-      toast?.error?.(
-        isRtl
-          ? 'يرجى إدخال البريد الإلكتروني لإرسال فاتورة وتحديثات الطلب'
-          : 'Please enter your email address to receive order receipt & updates'
-      );
-      return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.customer_email.trim())) {
-      toast?.error?.(
-        isRtl
-          ? 'يرجى إدخال بريد إلكتروني صحيح (مثال: name@example.com)'
-          : 'Please enter a valid email address'
-      );
-      return;
-    }
-    if (!formData.city.trim()) {
-      toast?.error?.(isRtl ? 'يرجى إدخال المدينة أو المنطقة' : 'Please enter city/area');
-      return;
-    }
-    if (!formData.street_address.trim()) {
-      toast?.error?.(isRtl ? 'يرجى إدخال العنوان التفصيلي' : 'Please enter street address');
-      return;
-    }
     if (items.length === 0) {
-      toast?.error?.(isRtl ? 'سلة المشتريات فارغة' : 'Your cart is empty');
+      toast?.error?.(
+        isRtl ? 'سلة المشتريات فارغة، يرجى إضافة منتجات أولاً' : 'Your cart is empty, please add items first',
+        isRtl ? 'سلة التسوق' : 'Cart Empty'
+      );
+      return;
+    }
+
+    // 1. Full Name (Required)
+    const cleanName = formData.customer_name.trim();
+    if (!cleanName) {
+      toast?.error?.(
+        isRtl ? 'يرجى إدخال الاسم بالكامل للمستلم' : 'Please enter the recipient full name',
+        isRtl ? 'حقل مطلوب' : 'Required Field'
+      );
+      focusField('customer_name', 'customer_name');
+      return;
+    }
+    if (cleanName.length < 3 || !/^[\p{L}\s.'-]+$/u.test(cleanName)) {
+      toast?.warning?.(
+        isRtl
+          ? 'يرجى كتابة الاسم بالكامل بشكل صحيح (أحرف حقيقية، 3 أحرف على الأقل)'
+          : 'Please enter a valid full name (letters only, at least 3 characters)',
+        isRtl ? 'تحقق من الاسم' : 'Invalid Name'
+      );
+      focusField('customer_name', 'customer_name');
+      return;
+    }
+
+    // 2. Primary Phone (Required)
+    const cleanPhone1 = normalizePhoneDigits(formData.customer_phone);
+    if (!cleanPhone1) {
+      toast?.error?.(
+        isRtl ? 'يرجى إدخال رقم الهاتف الأساسي للتواصل' : 'Please enter your primary contact phone number',
+        isRtl ? 'حقل مطلوب' : 'Required Field'
+      );
+      focusField('customer_phone', 'customer_phone');
+      return;
+    }
+    if (!isValidEgyptPhone(cleanPhone1)) {
+      toast?.error?.(
+        isRtl
+          ? 'يرجى إدخال رقم هاتف مصري صحيح للتواصل (مثال: 01012345678)'
+          : 'Please enter a valid Egyptian phone number (e.g. 01012345678)',
+        isRtl ? 'رقم الهاتف غير صحيح' : 'Invalid Phone'
+      );
+      focusField('customer_phone', 'customer_phone');
+      return;
+    }
+
+    // 3. Secondary Phone (Required)
+    const cleanPhone2 = normalizePhoneDigits(formData.customer_phone_2);
+    if (!cleanPhone2) {
+      toast?.error?.(
+        isRtl
+          ? 'يرجى إدخال رقم هاتف بديل للتواصل في حال انشغال الرقم الأساسي'
+          : 'Please enter a secondary contact phone number',
+        isRtl ? 'حقل مطلوب' : 'Required Field'
+      );
+      focusField('customer_phone_2', 'customer_phone_2');
+      return;
+    }
+    if (!isValidEgyptPhone(cleanPhone2)) {
+      toast?.error?.(
+        isRtl
+          ? 'يرجى إدخال رقم هاتف بديل صحيح (مثال: 01112345678)'
+          : 'Please enter a valid secondary phone number (e.g. 01112345678)',
+        isRtl ? 'رقم الهاتف البديل غير صحيح' : 'Invalid Secondary Phone'
+      );
+      focusField('customer_phone_2', 'customer_phone_2');
+      return;
+    }
+    const coreDigits1 = cleanPhone1.slice(-10);
+    const coreDigits2 = cleanPhone2.slice(-10);
+    if (coreDigits1 && coreDigits1 === coreDigits2) {
+      toast?.warning?.(
+        isRtl
+          ? 'يرجى إدخال رقم هاتف بديل مختلف عن رقم الهاتف الأساسي'
+          : 'Secondary phone number must be different from your primary phone number',
+        isRtl ? 'تنبيه رقم الهاتف' : 'Duplicate Phone'
+      );
+      focusField('customer_phone_2', 'customer_phone_2');
+      return;
+    }
+
+    // 4. Email Address (OPTIONAL — only validate format if entered)
+    const cleanEmail = formData.customer_email.trim();
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+      toast?.error?.(
+        isRtl
+          ? 'صيغة البريد الإلكتروني غير صحيحة (مثال: name@example.com)، يرجى تصحيحه أو تركه فارغاً'
+          : 'Invalid email format (e.g. name@example.com). Please fix it or leave it empty',
+        isRtl ? 'البريد الإلكتروني غير صحيح' : 'Invalid Email'
+      );
+      focusField('customer_email', 'customer_email');
+      return;
+    }
+
+    // 5. Governorate (Required)
+    const isValidGov = EGYPT_GOVERNORATES.some((g) => g.ar === formData.governorate);
+    if (!formData.governorate || !isValidGov) {
+      toast?.error?.(
+        isRtl ? 'يرجى اختيار المحافظة من القائمة المنسدلة' : 'Please select your governorate from the list',
+        isRtl ? 'حقل مطلوب' : 'Required Field'
+      );
+      focusField('gov-selector-btn', 'governorate');
+      return;
+    }
+
+    // 6. City / Area (Required)
+    const cleanCity = formData.city.trim();
+    if (!cleanCity) {
+      toast?.error?.(
+        isRtl ? 'يرجى إدخال المدينة أو المنطقة السكنية' : 'Please enter your city or area',
+        isRtl ? 'حقل مطلوب' : 'Required Field'
+      );
+      focusField('city', 'city');
+      return;
+    }
+    if (cleanCity.length < 2) {
+      toast?.warning?.(
+        isRtl ? 'يرجى كتابة اسم المدينة أو المنطقة بشكل واضح' : 'Please enter a valid city or area name',
+        isRtl ? 'تحقق من المدينة' : 'Invalid City'
+      );
+      focusField('city', 'city');
+      return;
+    }
+
+    // 7. Detailed Street Address (Required)
+    const cleanStreet = formData.street_address.trim();
+    if (!cleanStreet) {
+      toast?.error?.(
+        isRtl
+          ? 'يرجى إدخال العنوان التفصيلي (اسم الشارع، رقم العمارة، الدور والشقة)'
+          : 'Please enter your detailed street address (street, building, floor, apartment)',
+        isRtl ? 'حقل مطلوب' : 'Required Field'
+      );
+      focusField('street_address', 'street_address');
+      return;
+    }
+    if (cleanStreet.length < 5) {
+      toast?.warning?.(
+        isRtl
+          ? 'يرجى كتابة العنوان التفصيلي بوضوح (5 أحرف على الأقل) لضمان سرعة التوصيل'
+          : 'Please provide a more detailed street address (at least 5 characters)',
+        isRtl ? 'تفاصيل العنوان غير كافية' : 'Incomplete Address'
+      );
+      focusField('street_address', 'street_address');
+      return;
+    }
+
+    // 8. Nearby Landmark (Required)
+    const cleanLandmark = formData.landmark.trim();
+    if (!cleanLandmark) {
+      toast?.error?.(
+        isRtl
+          ? 'يرجى إدخال علامة مميزة قريبة من العنوان (مثل اسم صيدلية، مسجد، أو محل معروف)'
+          : 'Please enter a nearby landmark (e.g. pharmacy, mosque, or well-known shop)',
+        isRtl ? 'حقل مطلوب' : 'Required Field'
+      );
+      focusField('landmark', 'landmark');
+      return;
+    }
+    if (cleanLandmark.length < 2) {
+      toast?.warning?.(
+        isRtl ? 'يرجى كتابة العلامة المميزة بشكل واضح' : 'Please enter a clear nearby landmark',
+        isRtl ? 'تحقق من العلامة المميزة' : 'Invalid Landmark'
+      );
+      focusField('landmark', 'landmark');
+      return;
+    }
+
+    // 9. Order Notes (OPTIONAL — only guard max length)
+    const cleanNotes = (formData.order_notes || '').trim();
+    if (cleanNotes.length > 1000) {
+      toast?.warning?.(
+        isRtl
+          ? 'الملاحظات الإضافية تتجاوز الحد المسموح (1000 حرف كحد أقصى)'
+          : 'Order notes cannot exceed 1000 characters',
+        isRtl ? 'تنبيه الملاحظات' : 'Notes Too Long'
+      );
+      focusField('order_notes', 'order_notes');
+      return;
+    }
+
+    // 10. Payment Method (Required)
+    const allowedMethods = ['cod', 'credit_card', 'wallet', 'instapay'];
+    if (!formData.payment_method || !allowedMethods.includes(formData.payment_method)) {
+      toast?.error?.(
+        isRtl ? 'يرجى اختيار طريقة الدفع المناسبة لإتمام الطلب' : 'Please select a payment method',
+        isRtl ? 'طريقة الدفع مطلوبة' : 'Payment Method Required'
+      );
       return;
     }
 
@@ -355,15 +549,15 @@ function CartPageContent() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          customer_name: formData.customer_name.trim(),
-          customer_phone: formData.customer_phone.trim(),
-          customer_phone_2: formData.customer_phone_2.trim(),
-          customer_email: formData.customer_email.trim(),
+          customer_name: cleanName,
+          customer_phone: cleanPhone1,
+          customer_phone_2: cleanPhone2,
+          customer_email: cleanEmail || undefined,
           governorate: formData.governorate,
-          city: formData.city.trim(),
-          street_address: formData.street_address.trim(),
-          landmark: formData.landmark.trim(),
-          order_notes: formData.order_notes,
+          city: cleanCity,
+          street_address: cleanStreet,
+          landmark: cleanLandmark,
+          order_notes: cleanNotes,
           locale: lang,
           payment_method: formData.payment_method || 'cod',
           coupon_code: appliedCoupon && !couponMinNotMet ? appliedCoupon.code : undefined,
@@ -450,8 +644,8 @@ function CartPageContent() {
 
             <p className="success-note">
               {isRtl
-                ? 'شكراً لتسوقكم من ترندلاين تك. تم حفظ طلبكم بنجاح وجاري مراجعته من قبل مسؤولي العمليات.'
-                : 'Thank you for shopping with Trendline Tech. Your order has been placed and is being processed.'}
+                ? 'شكراً لتسوقكم من ترندلاين (TrendLine eg). تم حفظ طلبكم بنجاح وجاري مراجعته من قبل مسؤولي العمليات.'
+                : 'Thank you for shopping with TrendLine eg. Your order has been placed and is being processed.'}
             </p>
 
             {/* Prominent Shipping Notice Reminder */}
@@ -683,9 +877,9 @@ function CartPageContent() {
                       </div>
                     </div>
 
-                    <form onSubmit={handleCheckoutSubmit} className="checkout-inputs-grid">
+                    <form onSubmit={handleCheckoutSubmit} noValidate className="checkout-inputs-grid">
                       {/* Full Name */}
-                      <div className="field-group full-width">
+                      <div className={`field-group full-width ${invalidField === 'customer_name' ? 'has-field-error' : ''}`}>
                         <label htmlFor="customer_name">
                           {isRtl ? 'الاسم بالكامل *' : 'Full Name *'}
                         </label>
@@ -695,7 +889,6 @@ function CartPageContent() {
                             id="customer_name"
                             name="customer_name"
                             type="text"
-                            required
                             placeholder={isRtl ? 'مثال: محمد أحمد علي' : 'e.g. John Doe'}
                             value={formData.customer_name}
                             onChange={handleInputChange}
@@ -704,7 +897,7 @@ function CartPageContent() {
                       </div>
 
                       {/* Primary Phone */}
-                      <div className="field-group">
+                      <div className={`field-group ${invalidField === 'customer_phone' ? 'has-field-error' : ''}`}>
                         <label htmlFor="customer_phone">
                           {isRtl ? 'رقم الهاتف للتواصل *' : 'Contact Phone Number *'}
                         </label>
@@ -714,7 +907,6 @@ function CartPageContent() {
                             id="customer_phone"
                             name="customer_phone"
                             type="tel"
-                            required
                             placeholder={isRtl ? '010XXXXXXXX' : '+20 10...'}
                             value={formData.customer_phone}
                             onChange={handleInputChange}
@@ -722,10 +914,10 @@ function CartPageContent() {
                         </div>
                       </div>
 
-                      {/* Secondary Phone */}
-                      <div className="field-group">
+                      {/* Secondary Phone (Now Required) */}
+                      <div className={`field-group ${invalidField === 'customer_phone_2' ? 'has-field-error' : ''}`}>
                         <label htmlFor="customer_phone_2">
-                          {isRtl ? 'رقم هاتف بديل (اختياري)' : 'Secondary Phone (Optional)'}
+                          {isRtl ? 'رقم هاتف بديل *' : 'Secondary Phone Number *'}
                         </label>
                         <div className="input-wrap">
                           <FaPhone className="f-icon" />
@@ -740,12 +932,12 @@ function CartPageContent() {
                         </div>
                       </div>
 
-                      {/* Customer Email */}
-                      <div className="field-group full-width">
+                      {/* Customer Email (Optional) */}
+                      <div className={`field-group full-width ${invalidField === 'customer_email' ? 'has-field-error' : ''}`}>
                         <label htmlFor="customer_email">
                           {isRtl
-                            ? 'البريد الإلكتروني (لإرسال فاتورة الطلب ومتابعة الشحن) *'
-                            : 'Email Address (For Receipt & Order Updates) *'}
+                            ? 'البريد الإلكتروني (اختياري — لإرسال فاتورة الطلب ومتابعة الشحن)'
+                            : 'Email Address (Optional — For Receipt & Order Updates)'}
                         </label>
                         <div className="input-wrap email-input-wrap">
                           <FaEnvelope className="f-icon email-icon" />
@@ -753,10 +945,9 @@ function CartPageContent() {
                             id="customer_email"
                             name="customer_email"
                             type="email"
-                            required
                             dir="ltr"
                             className="email-ltr-field"
-                            placeholder="example@email.com"
+                            placeholder={isRtl ? 'example@email.com (اختياري)' : 'example@email.com (Optional)'}
                             value={formData.customer_email}
                             onChange={handleInputChange}
                           />
@@ -764,7 +955,7 @@ function CartPageContent() {
                       </div>
 
                       {/* ================= ADVANCED SEARCHABLE GOVERNORATE SELECTOR ================= */}
-                      <div className="field-group" ref={govDropdownRef}>
+                      <div className={`field-group ${invalidField === 'governorate' ? 'has-field-error' : ''}`} ref={govDropdownRef}>
                         <label htmlFor="gov-selector-btn">
                           {isRtl ? 'المحافظة *' : 'Governorate *'}
                         </label>
@@ -834,7 +1025,7 @@ function CartPageContent() {
                       </div>
 
                       {/* City / Area */}
-                      <div className="field-group">
+                      <div className={`field-group ${invalidField === 'city' ? 'has-field-error' : ''}`}>
                         <label htmlFor="city">
                           {isRtl ? 'المدينة / المنطقة *' : 'City / Area *'}
                         </label>
@@ -844,7 +1035,6 @@ function CartPageContent() {
                             id="city"
                             name="city"
                             type="text"
-                            required
                             placeholder={isRtl ? 'مثال: مدينة نصر / سموحة' : 'e.g. Nasr City'}
                             value={formData.city}
                             onChange={handleInputChange}
@@ -853,7 +1043,7 @@ function CartPageContent() {
                       </div>
 
                       {/* Street Address */}
-                      <div className="field-group full-width">
+                      <div className={`field-group full-width ${invalidField === 'street_address' ? 'has-field-error' : ''}`}>
                         <label htmlFor="street_address">
                           {isRtl ? 'العنوان التفصيلي (الشارع، رقم العمارة، الشقة) *' : 'Detailed Street Address *'}
                         </label>
@@ -863,7 +1053,6 @@ function CartPageContent() {
                             id="street_address"
                             name="street_address"
                             type="text"
-                            required
                             placeholder={isRtl ? 'مثال: 15 شارع عباس العقاد، الدور الرابع، شقة 8' : 'Street name, building number, floor'}
                             value={formData.street_address}
                             onChange={handleInputChange}
@@ -872,7 +1061,7 @@ function CartPageContent() {
                       </div>
 
                       {/* ================= USER REQUESTED FIELD: علامة مميزة ================= */}
-                      <div className="field-group full-width">
+                      <div className={`field-group full-width ${invalidField === 'landmark' ? 'has-field-error' : ''}`}>
                         <label htmlFor="landmark">
                           {isRtl ? 'علامة مميزة (أسم أقرب معلم: اسم محل, صيدلية..) *' : 'Nearby Landmark (Shop, Pharmacy, Mosque..) *'}
                         </label>
@@ -882,7 +1071,6 @@ function CartPageContent() {
                             id="landmark"
                             name="landmark"
                             type="text"
-                            required
                             placeholder={isRtl ? 'مثال: بجوار صيدلية العزبي، أمام مسجد النور، بجانب سوبرماركت سعودي' : 'e.g. Next to El-Ezaby Pharmacy, opposite Central Bank'}
                             value={formData.landmark}
                             onChange={handleInputChange}
@@ -890,8 +1078,8 @@ function CartPageContent() {
                         </div>
                       </div>
 
-                      {/* Order Notes */}
-                      <div className="field-group full-width">
+                      {/* Order Notes (Optional) */}
+                      <div className={`field-group full-width ${invalidField === 'order_notes' ? 'has-field-error' : ''}`}>
                         <label htmlFor="order_notes">
                           {isRtl ? 'ملاحظات إضافية للطلب (اختياري)' : 'Order Notes (Optional)'}
                         </label>

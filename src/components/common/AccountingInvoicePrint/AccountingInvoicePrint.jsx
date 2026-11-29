@@ -272,10 +272,10 @@ export default function AccountingInvoicePrint({ order, lang = 'ar' }) {
 
             <div className="acc-company-meta">
               <div>
-                <strong>{isRtl ? 'المقر الرسمي:' : 'HQ:'}</strong>{' '}
+                <strong>{isRtl ? 'الفروع الرسمية:' : 'Branches:'}</strong>{' '}
                 {isRtl
-                  ? 'مول البستان التجاري - الطابق السفلي - 5 شارع يوسف الجندي - باب اللوق، القاهرة'
-                  : 'El-Bostan Mall, Lower Ground Floor, 5 Youssef El-Guindy St, Downtown, Cairo'}
+                  ? 'مول البستان التجاري (الطابق السفلي - 5 ش يوسف الجندي) | ١٦٧ شارع التحرير - باب اللوق - وسط البلد، القاهرة'
+                  : 'El-Bostan Mall (Lower Ground, 5 Youssef El-Guindy St) | 167 El-Tahrir St, Bab El-Louk, Downtown, Cairo'}
               </div>
               <div className="acc-contact-inline">
                 <span>

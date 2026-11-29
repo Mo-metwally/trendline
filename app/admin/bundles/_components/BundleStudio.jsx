@@ -76,15 +76,30 @@ export default function BundleStudio({ isEditMode = false, bundleId = null }) {
   const ensureAuthToken = async () => {
     if (session?.accessToken) return session.accessToken;
     if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem('token');
-      if (stored) return stored;
-      const user = localStorage.getItem('user');
-      if (user) {
-        try {
-          const parsed = JSON.parse(user);
-          if (parsed?.token) return parsed.token;
-        } catch (e) {}
+      const stored =
+        localStorage.getItem('trendline_admin_token') ||
+        localStorage.getItem('admin_token') ||
+        localStorage.getItem('token');
+      if (stored && stored !== 'undefined' && stored !== 'null') return stored;
+
+      const cookieToken = document.cookie
+        .split('; ')
+        .find((row) => row.startsWith('token=') || row.startsWith('trendline_token='))
+        ?.split('=')[1];
+      if (cookieToken && cookieToken !== 'undefined' && cookieToken !== 'null') {
+        return cookieToken;
       }
+
+      try {
+        const res = await fetch('/api/auth/token');
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.token) {
+            localStorage.setItem('trendline_admin_token', data.token);
+            return data.token;
+          }
+        }
+      } catch (e) {}
     }
     return null;
   };
@@ -324,18 +339,104 @@ export default function BundleStudio({ isEditMode = false, bundleId = null }) {
     setFormData((prev) => ({ ...prev, expires_at: formatted }));
   };
 
-  // Submit Bundle
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const focusBundleField = (fieldId) => {
+    if (typeof document !== 'undefined') {
+      const el = document.getElementById(fieldId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => el.focus?.(), 180);
+      }
+    }
+  };
 
+  // Submit Bundle (Comprehensive Toast Validations for All Required Fields)
+  const handleSubmit = async (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+
+    // 1. Bundle Name (Arabic — Required)
     if (!formData.name_ar.trim()) {
-      toast?.error?.('اسم الباندل إجباري، يرجى إدخال اسم الباندل');
+      toast?.error?.(
+        isRtl ? 'يرجى إدخال اسم الباندل بالعربية' : 'Please enter the Arabic bundle name',
+        isRtl ? 'حقل مطلوب' : 'Required Field'
+      );
+      focusBundleField('bundle_name_ar');
       return;
     }
 
+    // 2. Bundle Products (At least 1 product — Required)
     if (formData.items.length === 0) {
-      toast?.error?.('يرجى إضافة منتج واحد على الأقل داخل الباندل');
+      toast?.error?.(
+        isRtl
+          ? 'يرجى إضافة منتج واحد على الأقل داخل منصة الباندل من مستكشف الكتالوج'
+          : 'Please add at least one product to the bundle',
+        isRtl ? 'منتجات الباندل مطلوبة' : 'Products Required'
+      );
+      focusBundleField('bundle_workbench_card');
       return;
+    }
+
+    // 3. Pricing / Discount Strategy Required Value Validations
+    if (formData.discount_type === 'percentage') {
+      const pct = Number(formData.discount_value);
+      if (String(formData.discount_value).trim() === '' || Number.isNaN(pct) || pct <= 0 || pct > 99) {
+        toast?.warning?.(
+          isRtl
+            ? 'يرجى إدخال نسبة خصم صحيحة للباندل (من 1% إلى 99%) أو اختيار "بدون خصم"'
+            : 'Please enter a valid discount percentage (1% to 99%) or select "No Discount"',
+          isRtl ? 'تحقق من نسبة الخصم' : 'Invalid Discount'
+        );
+        focusBundleField('bundle_discount_pct');
+        return;
+      }
+    } else if (formData.discount_type === 'fixed') {
+      const fixedVal = Number(formData.discount_value);
+      if (String(formData.discount_value).trim() === '' || Number.isNaN(fixedVal) || fixedVal <= 0) {
+        toast?.warning?.(
+          isRtl
+            ? 'يرجى إدخال قيمة الخصم النقدي الثابت بقيمة أكبر من صفر'
+            : 'Please enter a fixed discount amount greater than zero',
+          isRtl ? 'قيمة الخصم مطلوبة' : 'Discount Amount Required'
+        );
+        focusBundleField('bundle_discount_fixed');
+        return;
+      }
+      if (pricingPreview.originalSum > 0 && fixedVal >= pricingPreview.originalSum) {
+        toast?.warning?.(
+          isRtl
+            ? 'قيمة الخصم النقدي يجب أن تكون أقل من المجموع الأصلي لأسعار المنتجات'
+            : 'Fixed discount must be less than the total original price of items',
+          isRtl ? 'خصم يتجاوز السعر' : 'Invalid Fixed Discount'
+        );
+        focusBundleField('bundle_discount_fixed');
+        return;
+      }
+    } else if (formData.discount_type === 'custom_price') {
+      const customPrice = Number(formData.custom_bundle_price);
+      if (String(formData.custom_bundle_price).trim() === '' || Number.isNaN(customPrice) || customPrice <= 0) {
+        toast?.error?.(
+          isRtl
+            ? 'يرجى إدخال السعر الإجمالي المطلوب بيع الباندل به (أكبر من صفر)'
+            : 'Please enter a valid custom bundle price greater than zero',
+          isRtl ? 'سعر الباندل مطلوب' : 'Custom Price Required'
+        );
+        focusBundleField('bundle_custom_price');
+        return;
+      }
+    }
+
+    // 4. Expiry Date sanity check (if set)
+    if (formData.expires_at) {
+      const expTime = new Date(formData.expires_at).getTime();
+      if (Number.isNaN(expTime) || expTime <= Date.now()) {
+        toast?.warning?.(
+          isRtl
+            ? 'تاريخ انتهاء العرض يجب أن يكون في المستقبل، أو اضغط مسح التاريخ لجعله دائماً'
+            : 'Expiration date must be in the future, or clear it for a permanent bundle',
+          isRtl ? 'تاريخ الانتهاء غير صالح' : 'Invalid Expiry Date'
+        );
+        focusBundleField('bundle_expires_at');
+        return;
+      }
     }
 
     setSaving(true);
@@ -438,7 +539,7 @@ export default function BundleStudio({ isEditMode = false, bundleId = null }) {
               <button
                 type="button"
                 onClick={handleSubmit}
-                disabled={saving || formData.items.length === 0}
+                disabled={saving}
                 className="btn-primary-action"
               >
                 {saving ? (
@@ -464,7 +565,7 @@ export default function BundleStudio({ isEditMode = false, bundleId = null }) {
               <span>جاري تحميل استوديو هندسة وتصميم الباندل...</span>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="studio-page-form">
+            <form onSubmit={handleSubmit} noValidate className="studio-page-form">
               {/* Studio Hero Overview Bar */}
               <div className="studio-hero-bar">
                 <div className="hero-identity">
@@ -542,8 +643,8 @@ export default function BundleStudio({ isEditMode = false, bundleId = null }) {
                           <span className="req-pill">مطلوب *</span>
                         </div>
                         <input
+                          id="bundle_name_ar"
                           type="text"
-                          required
                           className="studio-input"
                           placeholder="مثال: باقة المراقبة الذكية المتكاملة للمكاتب"
                           value={formData.name_ar}
@@ -689,6 +790,7 @@ export default function BundleStudio({ isEditMode = false, bundleId = null }) {
                             <label>نسبة الخصم الإجمالية على الباندل (%)</label>
                             <div className="input-with-adornment">
                               <input
+                                id="bundle_discount_pct"
                                 type="number"
                                 min="0"
                                 max="99"
@@ -725,6 +827,7 @@ export default function BundleStudio({ isEditMode = false, bundleId = null }) {
                             <label>قيمة الخصم النقدي المباشر (ج.م)</label>
                             <div className="input-with-adornment">
                               <input
+                                id="bundle_discount_fixed"
                                 type="number"
                                 min="0"
                                 className="studio-input"
@@ -765,6 +868,7 @@ export default function BundleStudio({ isEditMode = false, bundleId = null }) {
                             </div>
                             <div className="input-with-adornment">
                               <input
+                                id="bundle_custom_price"
                                 type="number"
                                 min="1"
                                 className="studio-input"
@@ -801,6 +905,7 @@ export default function BundleStudio({ isEditMode = false, bundleId = null }) {
                         </div>
 
                         <input
+                          id="bundle_expires_at"
                           type="datetime-local"
                           className="studio-input date-input"
                           value={formData.expires_at}
@@ -895,7 +1000,7 @@ export default function BundleStudio({ isEditMode = false, bundleId = null }) {
                 {/* Column 2 (Left in RTL): Assembly Workbench & Catalog Explorer */}
                 <div className="studio-col-workbench">
                   {/* 4. Assembly Workbench Card */}
-                  <div className="studio-card workbench-card">
+                  <div id="bundle_workbench_card" className="studio-card workbench-card">
                     <div className="card-header workbench-header">
                       <div className="header-icon-box wb-icon">
                         <FaBoxesStacked />
@@ -1165,7 +1270,7 @@ export default function BundleStudio({ isEditMode = false, bundleId = null }) {
                   </Link>
                   <button
                     type="submit"
-                    disabled={saving || formData.items.length === 0}
+                    disabled={saving}
                     className="btn-footer-save"
                   >
                     {saving ? (

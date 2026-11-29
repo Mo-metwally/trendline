@@ -8,6 +8,7 @@ import Footer from '@/src/components/common/Footer/Footer';
 import StoreProductCard from '@/src/components/common/StoreProductCard/StoreProductCard';
 import { useToast } from '@/src/components/adminComponents';
 import useTrendlineLang from '@/src/hooks/useTrendlineLang';
+import { buildCategorySeo } from '@/src/utils/seoConfig';
 import {
   FaHouse,
   FaChevronLeft,
@@ -419,9 +420,16 @@ function SingleCategoryContent() {
   const catName = isRtl
     ? (category.name_ar || category.name_en)
     : (category.name_en || category.name_ar);
+  const { jsonLd: categoryJsonLd } = buildCategorySeo(category, products, rawId, rawSlug);
 
   return (
     <div suppressHydrationWarning className="cats-page-wrapper" dir={isRtl ? 'rtl' : 'ltr'}>
+      {categoryJsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(categoryJsonLd) }}
+        />
+      )}
       <Navbar lang={lang} onToggleLang={setLang} />
 
       <div className="cats-container">

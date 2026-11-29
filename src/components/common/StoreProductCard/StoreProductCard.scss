@@ -346,6 +346,36 @@
         direction: ltr;
         display: inline-block;
       }
+
+      .sp-rating-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        color: #b45309;
+        padding: 2px 7px;
+        border-radius: 999px;
+        font-size: 11px;
+        line-height: 1.2;
+        direction: ltr;
+
+        svg {
+          color: #f59e0b;
+          flex-shrink: 0;
+        }
+
+        strong {
+          font-weight: 800;
+          color: #92400e;
+        }
+
+        small {
+          font-size: 10px;
+          font-weight: 700;
+          color: #b45309;
+        }
+      }
     }
 
     .sp-title {

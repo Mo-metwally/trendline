@@ -10,6 +10,7 @@ import {
   AdminHeader,
   CustomSelect,
   OptionIconRenderer,
+  useToast,
 } from '@/src/components/adminComponents';
 import {
   FaFolderTree,
@@ -36,6 +37,7 @@ function EditCategoryContent() {
   const params = useParams();
   const categoryId = params?.id;
   const { data: session, status } = useSession();
+  const toast = useToast();
 
   const [adminUser, setAdminUser] = useState(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -225,7 +227,7 @@ function EditCategoryContent() {
             );
           }
         } else {
-          alert('Category not found');
+          toast.error(isRtl ? 'لم يتم العثور على القسم المطلوب' : 'Category not found');
           router.push('/admin/categories');
         }
       } catch (err) {
@@ -299,7 +301,10 @@ function EditCategoryContent() {
   const handleCreateNewTag = async (e) => {
     e.preventDefault();
     if (!newTagAr.trim() || !newTagEn.trim()) {
-      alert(isRtl ? 'يرجى إدخال اسم الوسم بالعربية والإنجليزية' : 'Please provide both tag names');
+      toast.warning(
+        isRtl ? 'يرجى إدخال اسم الوسم بالعربية والإنجليزية' : 'Please provide both tag names',
+        isRtl ? 'بيانات الوسم مطلوبة' : 'Missing Tag Fields'
+      );
       return;
     }
 
@@ -329,8 +334,11 @@ function EditCategoryContent() {
       setSelectedTagIds((prev) => [...prev, createdTag.id]);
       setNewTagAr('');
       setNewTagEn('');
+      toast.success(
+        isRtl ? `تم إضافة الوسم #${createdTag.name_ar} بنجاح` : `Tag #${createdTag.name_en} created`
+      );
     } catch (err) {
-      alert(err.message || 'Error creating tag');
+      toast.error(err.message || (isRtl ? 'حدث خطأ أثناء إنشاء الوسم' : 'Error creating tag'));
     } finally {
       setTagCreating(false);
     }
@@ -409,24 +417,80 @@ function EditCategoryContent() {
     });
   };
 
+  const focusEditCatField = (fieldId) => {
+    if (typeof document !== 'undefined') {
+      const el = document.getElementById(fieldId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => el.focus?.(), 180);
+      }
+    }
+  };
+
   // Form Submit (PUT /api/v1/catalog/categories/:id)
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!nameAr.trim() || !nameEn.trim() || !slug.trim()) {
-      alert(isRtl ? 'يرجى استيفاء الحقول الإجبارية (الاسم بالعربية، الإنجليزية، والرابط المختصر)' : 'Please fill all required fields');
+    if (!nameAr.trim()) {
+      toast.error(
+        isRtl ? 'يرجى إدخال اسم القسم بالعربية' : 'Please enter the Arabic category name',
+        isRtl ? 'حقل مطلوب' : 'Required Field'
+      );
+      focusEditCatField('cat_edit_name_ar');
+      return;
+    }
+
+    if (!nameEn.trim()) {
+      toast.error(
+        isRtl ? 'يرجى إدخال اسم القسم بالإنجليزية' : 'Please enter the English category name',
+        isRtl ? 'حقل مطلوب' : 'Required Field'
+      );
+      focusEditCatField('cat_edit_name_en');
+      return;
+    }
+
+    if (!slug.trim()) {
+      toast.error(
+        isRtl ? 'يرجى إدخال المعرف الفريد في الرابط (Slug)' : 'Please enter the URL Slug',
+        isRtl ? 'حقل مطلوب' : 'Required Field'
+      );
+      focusEditCatField('cat_edit_slug');
       return;
     }
 
     // STRICT ARCHITECTURE CONSTRAINT: Main categories CANNOT be converted into subcategories
     if (isOriginalMainCategory && isSubcategory) {
-      alert(isRtl ? 'لا يمكن تحويل الفئة الرئيسية إلى فرعية للحفاظ على استقرار المنتجات والأقسام التابعة!' : 'Main categories cannot be converted to subcategories!');
+      toast.error(
+        isRtl
+          ? 'لا يمكن تحويل الفئة الرئيسية إلى فرعية للحفاظ على استقرار المنتجات والأقسام التابعة!'
+          : 'Main categories cannot be converted to subcategories!',
+        isRtl ? 'قاعدة هيكلية' : 'Hierarchy Constraint'
+      );
       return;
     }
 
     if (isSubcategory && !parentId) {
-      alert(isRtl ? 'يرجى اختيار القسم الأب الذي يتبعه هذا القسم الفرعي' : 'Please select the parent category');
+      toast.error(
+        isRtl ? 'يرجى اختيار القسم الرئيسي الأب الذي يتبعه هذا القسم الفرعي' : 'Please select the parent category',
+        isRtl ? 'القسم الأب مطلوب' : 'Parent Category Required'
+      );
+      focusEditCatField('cat_edit_parent_picker');
       return;
+    }
+
+    if (isOriginalMainCategory && inlineSubcategories.length > 0) {
+      const partialRowIndex = inlineSubcategories.findIndex(
+        (s) => (s.name_ar?.trim() && !s.name_en?.trim()) || (!s.name_ar?.trim() && s.name_en?.trim())
+      );
+      if (partialRowIndex !== -1) {
+        toast.warning(
+          isRtl
+            ? `يرجى استكمال الاسم بالعربية والإنجليزية للفرع رقم #${partialRowIndex + 1}`
+            : `Please provide both Arabic and English names for subcategory row #${partialRowIndex + 1}`,
+          isRtl ? 'بيانات فرع ناقصة' : 'Incomplete Subcategory'
+        );
+        return;
+      }
     }
 
     try {
@@ -469,11 +533,17 @@ function EditCategoryContent() {
         throw new Error(data.message || 'Failed to update category');
       }
 
-      alert(isRtl ? 'تم تحديث بيانات القسم بنجاح!' : 'Category updated successfully!');
+      toast.success(
+        isRtl ? 'تم تحديث بيانات القسم بنجاح!' : 'Category updated successfully!',
+        isRtl ? 'تحديث القسم' : 'Category Updated'
+      );
       router.push('/admin/categories');
     } catch (err) {
       console.error(err);
-      alert(err.message || 'Error occurred while updating category');
+      toast.error(
+        err.message || (isRtl ? 'حدث خطأ أثناء تحديث القسم' : 'Error occurred while updating category'),
+        isRtl ? 'خطأ في التحديث' : 'Update Error'
+      );
     } finally {
       setSaving(false);
     }
@@ -583,7 +653,7 @@ function EditCategoryContent() {
           </div>
 
           {/* Form Grid */}
-          <form id="categoryEditForm" onSubmit={handleSubmit} className="category-form-grid">
+          <form id="categoryEditForm" noValidate onSubmit={handleSubmit} className="category-form-grid">
             {/* Left Column: Core Data, Rule Tags & Subcategories */}
             <div className="form-left-col">
               {/* Card 1: Basic Information */}
@@ -612,8 +682,8 @@ function EditCategoryContent() {
                       {isRtl ? 'اسم القسم بالعربية' : 'Category Name (Arabic)'} <span className="required-star">*</span>
                     </label>
                     <input
+                      id="cat_edit_name_ar"
                       type="text"
-                      required
                       placeholder="مثال: أجهزة الشبكات والواي فاي"
                       value={nameAr}
                       onChange={(e) => setNameAr(e.target.value)}
@@ -625,8 +695,8 @@ function EditCategoryContent() {
                       {isRtl ? 'اسم القسم بالإنجليزية' : 'Category Name (English)'} <span className="required-star">*</span>
                     </label>
                     <input
+                      id="cat_edit_name_en"
                       type="text"
-                      required
                       placeholder="e.g. Networking & WiFi"
                       value={nameEn}
                       onChange={(e) => setNameEn(e.target.value)}
@@ -643,8 +713,8 @@ function EditCategoryContent() {
                   <div className="slug-input-wrapper">
                     <span className="slug-prefix">/categories/</span>
                     <input
+                      id="cat_edit_slug"
                       type="text"
-                      required
                       placeholder="networking"
                       value={slug}
                       onChange={(e) => setSlug(e.target.value)}
@@ -1132,7 +1202,7 @@ function EditCategoryContent() {
 
                 {/* Subcategory Parent Picker and Live Visual Trail (Only when not a root category) */}
                 {isSubcategory && !isOriginalMainCategory && (
-                  <div className="parent-picker-wrapper">
+                  <div id="cat_edit_parent_picker" className="parent-picker-wrapper">
                     <div className="parent-select-header">
                       <label>
                         {isRtl ? 'اختر القسم الأب (Parent Category)' : 'Select Parent Category'} <span className="required-star">*</span>

@@ -88,7 +88,7 @@ const startServer = async () => {
     await seedSuperAdmin();
 
     app.listen(PORT, '0.0.0.0', () => {
-      console.log(` Trendline Tech Backend Server running on http://0.0.0.0:${PORT}`);
+      console.log(` TrendLine eg Backend Server running on http://0.0.0.0:${PORT}`);
       console.log(` Base URL: ${process.env.BASE_URL || `http://192.168.1.2:${PORT}`}`);
       console.log(` Client URL: ${process.env.CLIENT_URL || 'http://192.168.1.2:3000'}`);
       console.log(`️ CORS Allowlist: ${allowlist.join(', ')}`);

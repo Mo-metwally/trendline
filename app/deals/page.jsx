@@ -10,6 +10,7 @@ import { BrandLogoFallback } from '@/src/components/common/GlobalBrandLoader/Glo
 import { useCart } from '@/src/context/CartContext';
 import { useToast } from '@/src/context/ToastContext';
 import { getApiHost } from '@/src/utils/apiConfig';
+import { SEO_BRAND, buildCatalogJsonLd } from '@/src/utils/seoConfig';
 import useTrendlineLang, { formatLangHref } from '@/src/hooks/useTrendlineLang';
 import {
   FaHouse,
@@ -235,8 +236,24 @@ function DealsPageContent() {
   const startItemIndex = totalProductsCount === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const endItemIndex = Math.min(totalProductsCount, currentPage * pageSize);
 
+  const dealsJsonLd = useMemo(
+    () =>
+      buildCatalogJsonLd({
+        title: 'العروض والخصومات وباقات التوفير | ترندلاين TrendLine',
+        description: SEO_BRAND.shortDescriptionAr,
+        path: '/deals',
+        items: saleProducts,
+        breadcrumbLabel: 'العروض والخصومات',
+      }),
+    [saleProducts]
+  );
+
   return (
     <div suppressHydrationWarning className="cats-page-wrapper" dir={isRtl ? 'rtl' : 'ltr'}>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(dealsJsonLd) }}
+      />
       <Navbar lang={lang} onToggleLang={setLang} />
 
       <div className="cats-container">

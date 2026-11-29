@@ -705,8 +705,8 @@ function TrackOrderContent() {
                   <p>
                     <strong>{isRtl ? 'تم تسليم الطلب بنجاح:' : 'Order Delivered:'}</strong>{' '}
                     {isRtl
-                      ? 'شكراً لثقتكم بترندلاين تك. جميع أجهزتنا مشمولة بضمان الوكيل وخدمة ما بعد البيع وحق الاسترجاع خلال 14 يوماً.'
-                      : 'Delivered successfully. Covered by 14-day return and agent warranty.'}
+                      ? 'شكراً لثقتكم بترندلاين (TrendLine eg). جميع أجهزتنا مشمولة بضمان الوكيل وخدمة ما بعد البيع وحق الاسترجاع خلال 14 يوماً.'
+                      : 'Delivered successfully. Covered by 14-day return and agent warranty.'}}
                   </p>
                 ) : (
                   <p>
@@ -720,7 +720,7 @@ function TrackOrderContent() {
 
               {!canCustomerModify && (
                 <a
-                  href={`https://wa.me/201281717577?text=${encodeURIComponent(`مرحباً ترندلاين تك، بخصوص طلبي كود #${selectedOrder.order_number}`)}`}
+                  href={`https://wa.me/201281717577?text=${encodeURIComponent(`مرحباً ترندلاين، بخصوص طلبي كود #${selectedOrder.order_number}`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="btn-whatsapp-direct"

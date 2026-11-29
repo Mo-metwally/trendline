@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import {
@@ -9,7 +10,8 @@ import {
   AdminStatsCard,
   AdminDataTable,
   AdminStatusBadge,
-  AdminModal
+  AdminModal,
+  useToast,
 } from '@/src/components/adminComponents';
 import { FaHand } from 'react-icons/fa6';
 import './Admin.scss';
@@ -17,6 +19,7 @@ import './Admin.scss';
 export default function AdminDashboardPage() {
   const router = useRouter();
   const { data: session, status } = useSession();
+  const toast = useToast();
   const [adminUser, setAdminUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -374,7 +377,7 @@ export default function AdminDashboardPage() {
             </div>
 
             <div className="admin-actions-grid">
-              <div className="action-tile-btn">
+              <Link href="/admin/products/add" className="action-tile-btn">
                 <div className="tile-icon">
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                     <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -382,19 +385,23 @@ export default function AdminDashboardPage() {
                   </svg>
                 </div>
                 <span>{isRtl ? 'إضافة منتج جديد' : 'Add Product'}</span>
-              </div>
+              </Link>
 
-              <div className="action-tile-btn">
+              <Link href="/admin/categories/add" className="action-tile-btn">
                 <div className="tile-icon">
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                    <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
-                    <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
+                    <line x1="8" y1="6" x2="21" y2="6"></line>
+                    <line x1="8" y1="12" x2="21" y2="12"></line>
+                    <line x1="8" y1="18" x2="21" y2="18"></line>
+                    <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                    <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                    <line x1="3" y1="18" x2="3.01" y2="18"></line>
                   </svg>
                 </div>
-                <span>{isRtl ? 'أمر توريد وشراء' : 'Purchase Order'}</span>
-              </div>
+                <span>{isRtl ? 'إضافة قسم جديد' : 'Add Category'}</span>
+              </Link>
 
-              <div className="action-tile-btn">
+              <Link href="/admin/bundles/add" className="action-tile-btn">
                 <div className="tile-icon">
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                     <polyline points="21 8 21 21 3 21 3 8"></polyline>
@@ -403,17 +410,39 @@ export default function AdminDashboardPage() {
                   </svg>
                 </div>
                 <span>{isRtl ? 'إنشاء باقة توفير' : 'New Bundle'}</span>
-              </div>
+              </Link>
 
-              <div className="action-tile-btn">
+              <Link href="/admin/orders" className="action-tile-btn">
+                <div className="tile-icon">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                  </svg>
+                </div>
+                <span>{isRtl ? 'متابعة وإدارة الطلبات' : 'Manage Orders'}</span>
+              </Link>
+
+              <Link href="/admin/coupons" className="action-tile-btn">
+                <div className="tile-icon">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+                    <line x1="7" y1="7" x2="7.01" y2="7"></line>
+                  </svg>
+                </div>
+                <span>{isRtl ? 'كوبونات الخصم' : 'Discount Coupons'}</span>
+              </Link>
+
+              <Link href="/admin/finance" className="action-tile-btn">
                 <div className="tile-icon">
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                     <line x1="12" y1="1" x2="12" y2="23"></line>
                     <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
                   </svg>
                 </div>
-                <span>{isRtl ? 'تسوية مالية' : 'Financial Entry'}</span>
-              </div>
+                <span>{isRtl ? 'الدفتر والتقارير المالية' : 'Financial Ledger'}</span>
+              </Link>
             </div>
           </section>
 
@@ -436,7 +465,14 @@ export default function AdminDashboardPage() {
                     <line x1="12" y1="15" x2="12" y2="3"></line>
                   </svg>
                 ),
-                onClick: () => alert(isRtl ? 'جارٍ تصدير الطلبات...' : 'Exporting orders...')
+                onClick: () => {
+                  toast.info(
+                    isRtl
+                      ? 'جارٍ توجيهك إلى صفحة إدارة الطلبات الكاملة...'
+                      : 'Redirecting to full Orders management...'
+                  );
+                  router.push('/admin/orders');
+                }
               }}
             />
           </section>

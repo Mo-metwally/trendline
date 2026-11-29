@@ -1,11 +1,76 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import Providers from './providers';
+import { SEO_BRAND, buildAlternates, buildGlobalJsonLd, toAbsoluteUrl } from '@/src/utils/seoConfig';
+
+export const viewport: Viewport = {
+  themeColor: '#0057C2',
+  width: 'device-width',
+  initialScale: 1,
+};
 
 export const metadata: Metadata = {
-  title: 'Trendline Tech | ترندلاين تك للأجهزة والحلول التقنية',
-  description: 'Enterprise E-Commerce Platform & Built-in ERP System',
+  metadataBase: new URL(SEO_BRAND.siteUrl),
+  title: {
+    default:
+      'ترندلاين | TrendLine eg — حلول التيار المنخفض، الشبكات، المراقبة وأجهزة الكمبيوتر في مصر',
+    template: '%s | ترندلاين TrendLine',
+  },
+  description: SEO_BRAND.coreDescriptionAr,
+  keywords: SEO_BRAND.coreKeywords,
+  applicationName: 'TrendLine eg',
+  authors: [{ name: 'TrendLine eg', url: SEO_BRAND.siteUrl }],
+  creator: 'TrendLine eg',
+  publisher: 'TrendLine eg',
+  category: 'technology',
+  icons: {
+    icon: [{ url: '/favicon.ico', type: 'image/x-icon' }],
+    shortcut: ['/favicon.ico'],
+    apple: [{ url: '/assets/logo.png' }],
+  },
+  alternates: buildAlternates('/'),
+  formatDetection: {
+    email: false,
+    address: false,
+    telephone: false,
+  },
+  openGraph: {
+    title: 'ترندلاين | TrendLine eg — حلول التيار المنخفض والشبكات والأجهزة التقنية',
+    description: SEO_BRAND.shortDescriptionAr,
+    url: SEO_BRAND.siteUrl,
+    siteName: SEO_BRAND.siteNameAr,
+    locale: 'ar_EG',
+    alternateLocale: ['en_US'],
+    type: 'website',
+    images: [
+      {
+        url: toAbsoluteUrl(SEO_BRAND.defaultOgImage),
+        width: 1200,
+        height: 630,
+        alt: SEO_BRAND.siteNameAr,
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'ترندلاين | TrendLine eg — حلول التيار المنخفض والشبكات والأجهزة التقنية',
+    description: SEO_BRAND.shortDescriptionAr,
+    images: [toAbsoluteUrl(SEO_BRAND.defaultOgImage)],
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+      'max-video-preview': -1,
+    },
+  },
 };
+
+const GLOBAL_JSON_LD = JSON.stringify(buildGlobalJsonLd());
 
 export default function RootLayout({
   children,
@@ -226,6 +291,10 @@ export default function RootLayout({
         />
       </head>
       <body suppressHydrationWarning>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: GLOBAL_JSON_LD }}
+        />
         <Providers>{children}</Providers>
       </body>
     </html>

@@ -251,7 +251,15 @@ export default function StoreProductCard({
       <div className="sp-body">
         <div className="sp-meta">
           <span className="sp-brand">{prodBrand}</span>
-          {product.sku && <span className="sp-sku">{product.sku}</span>}
+          {Number(product.reviews_count) > 0 ? (
+            <span className="sp-rating-pill" title={isRtl ? `${Number(product.rating_avg || 5).toFixed(1)} من 5 (${product.reviews_count} تقييم)` : `${Number(product.rating_avg || 5).toFixed(1)} / 5 (${product.reviews_count} reviews)`}>
+              <FaStar size={10} />
+              <strong>{Number(product.rating_avg || 5).toFixed(1)}</strong>
+              <small>({Number(product.reviews_count)})</small>
+            </span>
+          ) : (
+            product.sku && <span className="sp-sku">{product.sku}</span>
+          )}
         </div>
 
         <Link

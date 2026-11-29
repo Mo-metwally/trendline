@@ -21,8 +21,40 @@ router.get('/tags', CatalogController.getTags);
 router.get('/bundles', CatalogController.getBundles);
 router.get('/bundles/:id', CatalogController.getBundleById);
 router.post('/reviews', CatalogController.submitReview);
+router.put('/reviews/:reviewId', CatalogController.updateUserReview);
+router.delete('/reviews/:reviewId', CatalogController.deleteUserReview);
 
-// Admin & ERP Product Endpoints
+// Admin & ERP Product & Review Endpoints
+router.get(
+  '/products/:id/reviews',
+  authMiddleware,
+  permitRoles('super_admin', 'erp_manager'),
+  CatalogController.getAdminProductReviews
+);
+router.patch(
+  '/products/:id/rating',
+  authMiddleware,
+  permitRoles('super_admin', 'erp_manager'),
+  CatalogController.adminUpdateProductRating
+);
+router.post(
+  '/admin/reviews',
+  authMiddleware,
+  permitRoles('super_admin', 'erp_manager'),
+  CatalogController.adminCreateReview
+);
+router.put(
+  '/admin/reviews/:reviewId',
+  authMiddleware,
+  permitRoles('super_admin', 'erp_manager'),
+  CatalogController.adminUpdateReview
+);
+router.delete(
+  '/admin/reviews/:reviewId',
+  authMiddleware,
+  permitRoles('super_admin', 'erp_manager'),
+  CatalogController.adminDeleteReview
+);
 router.post(
   '/products/bulk-import-zip',
   authMiddleware,

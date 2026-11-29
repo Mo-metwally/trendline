@@ -37,7 +37,7 @@ const FALLBACK_SERVICES = [
     slug: 'datacenter-infrastructure',
     short_desc_ar: 'تخطيط وتجهيز كبائن السيرفرات، حلول التبريد والـ UPS، الربط الهيكلي وشهادات كفاءة الكابلات بأعلى معايير الاعتمادية.',
     short_desc_en: 'Planning and outfitting server racks, cooling, UPS, structural cabling, and certified enterprise connectivity.',
-    details_ar: '<p>نقدم في ترندلاين تك حلولاً هندسية متكاملة لتجهيز مراكز البيانات وغرف السيرفرات باحترافية كاملة، تشمل:</p><ul><li>توريد وتركيب كبائن الخوادم Rack Cabinets وسويتشات Core & Edge.</li><li>تمديدات الكابلات الهيكلية المنظمة مع تقديم تقارير فحص واختبار Fluke Test معتمدة.</li><li>أنظمة التبريد الموجه وأنظمة الطاقة غير المنقطعة (UPS) لضمان استمرارية التشغيل 24/7.</li><li>إدارة الكابلات وترقيم النقاط وتوثيق كامل لمخطط الشبكة.</li></ul>',
+    details_ar: '<p>نقدم في ترندلاين حلولاً هندسية متكاملة لتجهيز مراكز البيانات وغرف السيرفرات باحترافية كاملة، تشمل:</p><ul><li>توريد وتركيب كبائن الخوادم Rack Cabinets وسويتشات Core & Edge.</li><li>تمديدات الكابلات الهيكلية المنظمة مع تقديم تقارير فحص واختبار Fluke Test معتمدة.</li><li>أنظمة التبريد الموجه وأنظمة الطاقة غير المنقطعة (UPS) لضمان استمرارية التشغيل 24/7.</li><li>إدارة الكابلات وترقيم النقاط وتوثيق كامل لمخطط الشبكة.</li></ul>',
     details_en: '<p>Comprehensive enterprise data center and server room design and deployment services including certified cabling and 24/7 power management.</p>',
     cover_image: '/assets/placeholder-tech.png',
     icon_type: 'server',
@@ -208,7 +208,7 @@ function ServicesPageContent() {
               <span>{isRtl ? 'حلول هندسية وتقنية متكاملة' : 'Turnkey Engineering & IT Solutions'}</span>
             </div>
 
-            <h1>{isRtl ? 'خدمات وحلول ترندلاين تك المعتمدة' : 'Trendline Enterprise Services & Solutions'}</h1>
+            <h1>{isRtl ? 'خدمات وحلول ترندلاين المعتمدة' : 'TrendLine Enterprise Services & Solutions'}</h1>
             <p>
               {isRtl
                 ? 'فريق متخصص يقدم أحدث الحلول الهندسية لتجهيز غرف الخوادم، شبكات الفايبر، كاميرات المراقبة، وعقود الصيانة الدورية للشركات والمؤسسات بأعلى معايير الجودة والموثوقية.'

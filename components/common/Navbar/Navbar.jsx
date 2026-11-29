@@ -90,10 +90,10 @@ export default function Navbar({ lang = 'ar' }) {
       <div className="navbar-upper-bar">
         {/* Brand Logo Area */}
         <div className="nav-brand-area">
-          <Link href="/" className="brand-logo-link" aria-label="Trendline Tech Home">
+          <Link href="/" className="brand-logo-link" aria-label="TrendLine Home">
             <Image
               src="/assets/logo.png"
-              alt="Trendline Tech"
+              alt="TrendLine"
               width={180}
               height={50}
               priority

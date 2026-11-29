@@ -44,7 +44,11 @@ const ProductReview = sequelize.define('ProductReview', {
   is_approved: {
     type: DataTypes.BOOLEAN,
     allowNull: false,
-    defaultValue: false,
+    defaultValue: true,
+  },
+  client_token: {
+    type: DataTypes.STRING(128),
+    allowNull: true,
   },
 }, {
   tableName: 'product_reviews',
@@ -52,6 +56,7 @@ const ProductReview = sequelize.define('ProductReview', {
     { fields: ['product_id'] },
     { fields: ['is_approved'] },
     { fields: ['rating'] },
+    { fields: ['client_token'] },
   ],
 });
 

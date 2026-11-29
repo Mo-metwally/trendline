@@ -1,8 +1,26 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback, Suspense } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import './GlobalBrandLoader.scss';
+
+/**
+ * Normalizes pathname + search params (excluding `lang` and `_rsc`) into a canonical route key
+ * so we accurately detect genuine route transitions without reacting to pure language toggles.
+ */
+function buildRouteKey(pathname = '/', rawSearch = '') {
+  try {
+    const cleanSearch = rawSearch.startsWith('?') ? rawSearch.slice(1) : rawSearch;
+    const sp = new URLSearchParams(cleanSearch);
+    sp.delete('lang');
+    sp.delete('_rsc');
+    const entries = Array.from(sp.entries()).sort(([a], [b]) => a.localeCompare(b));
+    const normalizedQs = new URLSearchParams(entries).toString();
+    return normalizedQs ? `${pathname}?${normalizedQs}` : pathname;
+  } catch (_e) {
+    return pathname || '/';
+  }
+}
 
 /**
  * Installs an idempotent global fetch tracker on `window.__tlFetchTracker`
@@ -150,7 +168,7 @@ export function BrandLogoFallback() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/assets/logo.png" alt="" aria-hidden="true" className="tl-logo-layer tl-logo-mono" />
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/assets/logo.png" alt="TRENDLINE" className="tl-logo-layer tl-logo-color" />
+        <img src="/assets/logo.png" alt="TrendLine eg" className="tl-logo-layer tl-logo-color" />
       </div>
     </div>
   );
@@ -159,37 +177,52 @@ export function BrandLogoFallback() {
 /**
  * Isolated URL observer wrapped in <Suspense fallback={null}>
  */
-function PathnameObserver({ onRouteCommit }) {
+function RouteObserver({ onRouteCommit }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const searchStr = searchParams ? searchParams.toString() : '';
+  const routeKey = buildRouteKey(pathname || '/', searchStr);
 
   useEffect(() => {
     if (pathname) {
-      onRouteCommit(pathname);
+      onRouteCommit(routeKey);
     }
-  }, [pathname, onRouteCommit]);
+  }, [pathname, routeKey, onRouteCommit]);
 
   return null;
 }
 
 /**
  * Global Site-Wide Logo Color-Fill Loader (Monochrome Grayscale -> Full Color L-to-R, No Text)
- * Stays visible until all page fetches complete and content renders into the DOM.
+ * Single continuous pass on navigation: opens on link click, waits for Next.js route commit
+ * + new page API fetches, then reveals the destination page once with zero double-loading.
  */
 export default function GlobalBrandLoader() {
   const [visible, setVisible] = useState(true);
   const [fillPct, setFillPct] = useState(12);
 
   const gateActiveRef = useRef(true);
+  const awaitingRouteCommitRef = useRef(false);
   const gateStartedAtRef = useRef(0);
   const settleTimerRef = useRef(null);
+  const commitDelayTimerRef = useRef(null);
+  const routeCommitSafetyTimerRef = useRef(null);
   const trickleIntervalRef = useRef(null);
   const failSafeTimerRef = useRef(null);
-  const prevPathnameRef = useRef(null);
+  const prevRouteKeyRef = useRef(null);
 
   const clearTimers = useCallback(() => {
     if (settleTimerRef.current) {
       clearTimeout(settleTimerRef.current);
       settleTimerRef.current = null;
+    }
+    if (commitDelayTimerRef.current) {
+      clearTimeout(commitDelayTimerRef.current);
+      commitDelayTimerRef.current = null;
+    }
+    if (routeCommitSafetyTimerRef.current) {
+      clearTimeout(routeCommitSafetyTimerRef.current);
+      routeCommitSafetyTimerRef.current = null;
     }
     if (trickleIntervalRef.current) {
       clearInterval(trickleIntervalRef.current);
@@ -202,7 +235,7 @@ export default function GlobalBrandLoader() {
   }, []);
 
   const syncProgressFromTracker = useCallback(() => {
-    if (!gateActiveRef.current) return;
+    if (!gateActiveRef.current || awaitingRouteCommitRef.current) return;
     const tracker = ensureGlobalFetchTracker();
     const started = tracker?.startedInCycle || 0;
     const completed = tracker?.completedInCycle || 0;
@@ -210,13 +243,12 @@ export default function GlobalBrandLoader() {
     setFillPct((prev) => {
       let target = prev;
       if (started > 0) {
-        // Real ratio mapped to 18% -> 90% range while in flight
         const ratio = Math.min(1, completed / started);
-        target = Math.max(prev, Math.round(18 + ratio * 72));
+        target = Math.max(prev, Math.round(52 + ratio * 40));
       } else {
-        target = Math.max(prev, 24);
+        target = Math.max(prev, 60);
       }
-      return Math.min(90, target);
+      return Math.min(92, target);
     });
   }, []);
 
@@ -224,38 +256,47 @@ export default function GlobalBrandLoader() {
     if (trickleIntervalRef.current) clearInterval(trickleIntervalRef.current);
     trickleIntervalRef.current = setInterval(() => {
       if (!gateActiveRef.current) return;
+      const waitingForRoute = awaitingRouteCommitRef.current;
+      const cap = waitingForRoute ? 58 : 90;
+
       const tracker = ensureGlobalFetchTracker();
       const started = tracker?.startedInCycle || 0;
       const completed = tracker?.completedInCycle || 0;
 
       setFillPct((prev) => {
-        if (prev >= 90) return prev;
-        const ratioBoost = started > 0 ? Math.round(18 + (completed / started) * 72) : 0;
-        const step = prev < 50 ? 6 : prev < 75 ? 3 : 1.2;
-        return Math.min(90, Math.max(prev + step, ratioBoost));
+        if (prev >= cap) return prev;
+        const ratioBoost =
+          !waitingForRoute && started > 0 ? Math.round(52 + (completed / started) * 40) : 0;
+        const step = prev < 40 ? 5 : prev < 70 ? 2.5 : 1.2;
+        return Math.min(cap, Math.max(prev + step, ratioBoost));
       });
-    }, 110);
+    }, 105);
   }, []);
 
   const revealPageContent = useCallback(() => {
     if (!gateActiveRef.current) return;
     gateActiveRef.current = false;
+    awaitingRouteCommitRef.current = false;
     clearTimers();
 
-    // Fill logo 100% left-to-right in full color, wait for paint + brief visual completion beat, then fade out
     setFillPct(100);
 
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         setTimeout(() => {
           setVisible(false);
-        }, 180);
+        }, 150);
       });
     });
   }, [clearTimers]);
 
   const scheduleSettleCheck = useCallback(() => {
     if (!gateActiveRef.current || typeof window === 'undefined') return;
+
+    // Never close the loader while Next.js is still fetching/transitioning to the clicked route!
+    if (awaitingRouteCommitRef.current) {
+      return;
+    }
 
     syncProgressFromTracker();
 
@@ -271,10 +312,14 @@ export default function GlobalBrandLoader() {
 
     const now = typeof performance !== 'undefined' ? performance.now() : 0;
     const elapsed = gateStartedAtRef.current > 0 ? now - gateStartedAtRef.current : 0;
-    const minRemaining = Math.max(0, 320 - elapsed);
-    const quietDelay = Math.max(200, minRemaining);
+    const minRemaining = Math.max(0, 240 - elapsed);
+    const quietDelay = Math.max(140, minRemaining);
 
     settleTimerRef.current = setTimeout(() => {
+      if (!gateActiveRef.current || awaitingRouteCommitRef.current) {
+        return;
+      }
+
       const currentTracker = ensureGlobalFetchTracker();
       if (currentTracker && currentTracker.activeCount > 0) {
         return;
@@ -308,27 +353,41 @@ export default function GlobalBrandLoader() {
         img.addEventListener('error', onImgDone, { once: true });
       });
 
-      setTimeout(doneImgs, 450);
+      setTimeout(doneImgs, 380);
     }, quietDelay);
   }, [revealPageContent, syncProgressFromTracker]);
 
-  const openPageGate = useCallback(() => {
-    clearTimers();
-    const tracker = ensureGlobalFetchTracker();
-    tracker?.resetCycle?.();
+  const openPageGate = useCallback(
+    ({ awaitingCommit = false } = {}) => {
+      clearTimers();
+      const tracker = ensureGlobalFetchTracker();
+      tracker?.resetCycle?.();
 
-    gateActiveRef.current = true;
-    gateStartedAtRef.current = typeof performance !== 'undefined' ? performance.now() : 0;
-    setFillPct(10);
-    setVisible(true);
-    startTrickle();
+      gateActiveRef.current = true;
+      awaitingRouteCommitRef.current = awaitingCommit;
+      gateStartedAtRef.current = typeof performance !== 'undefined' ? performance.now() : 0;
+      setFillPct(14);
+      setVisible(true);
+      startTrickle();
 
-    failSafeTimerRef.current = setTimeout(() => {
-      revealPageContent();
-    }, 8000);
+      if (awaitingCommit) {
+        // Safety release in case navigation is aborted or blocked before route commit
+        routeCommitSafetyTimerRef.current = setTimeout(() => {
+          if (awaitingRouteCommitRef.current) {
+            awaitingRouteCommitRef.current = false;
+            scheduleSettleCheck();
+          }
+        }, 5000);
+      } else {
+        scheduleSettleCheck();
+      }
 
-    scheduleSettleCheck();
-  }, [clearTimers, revealPageContent, scheduleSettleCheck, startTrickle]);
+      failSafeTimerRef.current = setTimeout(() => {
+        revealPageContent();
+      }, 8000);
+    },
+    [clearTimers, revealPageContent, scheduleSettleCheck, startTrickle]
+  );
 
   // Initial mount subscription
   useEffect(() => {
@@ -339,7 +398,7 @@ export default function GlobalBrandLoader() {
     if (!tracker) return undefined;
 
     const handleTrackerUpdate = () => {
-      if (gateActiveRef.current) {
+      if (gateActiveRef.current && !awaitingRouteCommitRef.current) {
         scheduleSettleCheck();
       }
     };
@@ -357,27 +416,52 @@ export default function GlobalBrandLoader() {
     };
   }, [clearTimers, revealPageContent, scheduleSettleCheck, startTrickle]);
 
-  // Route commit handler via <Suspense>-isolated PathnameObserver
+  // Route commit handler via <Suspense>-isolated RouteObserver
   const handleRouteCommit = useCallback(
-    (nextPathname) => {
-      if (prevPathnameRef.current === null) {
-        prevPathnameRef.current = nextPathname;
-        if (gateActiveRef.current) {
+    (nextRouteKey) => {
+      if (prevRouteKeyRef.current === null) {
+        prevRouteKeyRef.current = nextRouteKey;
+        if (gateActiveRef.current && !awaitingRouteCommitRef.current) {
           scheduleSettleCheck();
         }
         return;
       }
-      if (prevPathnameRef.current !== nextPathname) {
-        prevPathnameRef.current = nextPathname;
-        openPageGate();
-      } else if (gateActiveRef.current) {
+
+      if (prevRouteKeyRef.current !== nextRouteKey) {
+        prevRouteKeyRef.current = nextRouteKey;
+
+        if (routeCommitSafetyTimerRef.current) {
+          clearTimeout(routeCommitSafetyTimerRef.current);
+          routeCommitSafetyTimerRef.current = null;
+        }
+
+        if (gateActiveRef.current) {
+          // Gate is ALREADY open from link click — continue the SAME single loader smoothly!
+          awaitingRouteCommitRef.current = false;
+          const tracker = ensureGlobalFetchTracker();
+          tracker?.resetCycle?.();
+          setFillPct((prev) => Math.max(prev, 56));
+        } else {
+          // Programmatic router.push() or browser Back/Forward without link click
+          openPageGate({ awaitingCommit: false });
+        }
+
+        // Allow newly mounted page's useEffect API fetches to fire before checking settle
+        if (commitDelayTimerRef.current) {
+          clearTimeout(commitDelayTimerRef.current);
+        }
+        commitDelayTimerRef.current = setTimeout(() => {
+          commitDelayTimerRef.current = null;
+          scheduleSettleCheck();
+        }, 90);
+      } else if (gateActiveRef.current && !awaitingRouteCommitRef.current) {
         scheduleSettleCheck();
       }
     },
     [openPageGate, scheduleSettleCheck]
   );
 
-  // Instant zero-latency activation on internal navigation link click
+  // Instant activation on genuine internal route link click
   useEffect(() => {
     if (typeof document === 'undefined') return undefined;
 
@@ -387,7 +471,20 @@ export default function GlobalBrandLoader() {
       }
       const anchor = e.target?.closest?.('a[href]');
       if (!anchor) return;
-      if (anchor.target === '_blank' || anchor.hasAttribute('download')) return;
+
+      // Ignore clicks on buttons/inputs nested inside a card <Link> (e.g. Add to Cart / Share / Copy)
+      const nestedControl = e.target?.closest?.('button, input, select, textarea, label');
+      if (nestedControl && anchor.contains(nestedControl)) {
+        return;
+      }
+
+      if (
+        anchor.target === '_blank' ||
+        anchor.hasAttribute('download') ||
+        anchor.hasAttribute('data-no-loader')
+      ) {
+        return;
+      }
 
       const rawHref = anchor.getAttribute('href') || '';
       if (
@@ -404,14 +501,20 @@ export default function GlobalBrandLoader() {
         const targetUrl = new URL(rawHref, window.location.origin);
         if (targetUrl.origin !== window.location.origin) return;
 
-        const samePath = targetUrl.pathname === window.location.pathname;
-        const sameSearch = targetUrl.search === window.location.search;
-        if (samePath && sameSearch) return;
-        if (samePath && targetUrl.pathname !== '/search' && targetUrl.pathname !== '/products') {
+        const currentRouteKey = buildRouteKey(window.location.pathname, window.location.search);
+        const targetRouteKey = buildRouteKey(targetUrl.pathname, targetUrl.search);
+
+        // Same route (e.g. clicking Home while on Home, or jumping to #contact-section on Home) -> do not open loader
+        if (targetRouteKey === currentRouteKey) {
           return;
         }
 
-        openPageGate();
+        // Only open once per click; keep it open until RouteObserver commits targetRouteKey!
+        if (!gateActiveRef.current) {
+          openPageGate({ awaitingCommit: true });
+        } else {
+          awaitingRouteCommitRef.current = true;
+        }
       } catch (_err) {
         // ignore invalid href
       }
@@ -424,7 +527,7 @@ export default function GlobalBrandLoader() {
   return (
     <>
       <Suspense fallback={null}>
-        <PathnameObserver onRouteCommit={handleRouteCommit} />
+        <RouteObserver onRouteCommit={handleRouteCommit} />
       </Suspense>
 
       <div
@@ -452,7 +555,7 @@ export default function GlobalBrandLoader() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/assets/logo.png"
-            alt="TRENDLINE"
+            alt="TrendLine eg"
             className="tl-logo-layer tl-logo-color"
           />
         </div>

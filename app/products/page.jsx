@@ -8,6 +8,7 @@ import Footer from '@/src/components/common/Footer/Footer';
 import StoreProductCard from '@/src/components/common/StoreProductCard/StoreProductCard';
 import { useToast } from '@/src/components/adminComponents';
 import { getApiHost } from '@/src/utils/apiConfig';
+import { SEO_BRAND, buildCatalogJsonLd } from '@/src/utils/seoConfig';
 import useTrendlineLang from '@/src/hooks/useTrendlineLang';
 import {
   FaHouse,
@@ -314,8 +315,24 @@ function AllProductsCatalogContent() {
   const startItemIndex = totalProductsCount === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const endItemIndex = Math.min(totalProductsCount, currentPage * pageSize);
 
+  const catalogJsonLd = useMemo(
+    () =>
+      buildCatalogJsonLd({
+        title: 'كتالوج جميع المنتجات والأجهزة التقنية | ترندلاين TrendLine',
+        description: SEO_BRAND.shortDescriptionAr,
+        path: '/products',
+        items: products,
+        breadcrumbLabel: 'جميع المنتجات',
+      }),
+    [products]
+  );
+
   return (
     <div suppressHydrationWarning className="cats-page-wrapper" dir={isRtl ? 'rtl' : 'ltr'}>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(catalogJsonLd) }}
+      />
       <Navbar lang={lang} onToggleLang={setLang} />
 
       <div className="cats-container">

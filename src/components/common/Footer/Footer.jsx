@@ -31,25 +31,37 @@ import {
 import { formatLangHref } from '@/src/hooks/useTrendlineLang';
 import { getApiHost } from '@/src/utils/apiConfig';
 import { translateSystemMessage } from '@/src/utils/messageTranslator';
+import { useToast } from '@/src/context/ToastContext';
 import './Footer.scss';
+
+const INITIAL_YEAR = new Date().getFullYear();
 
 export default function Footer({ lang = 'ar', showContactTrust = true }) {
   const isRtl = lang === 'ar';
+  const toast = useToast();
+  const [currentYear, setCurrentYear] = useState(INITIAL_YEAR);
+
+  useEffect(() => {
+    const liveYear = new Date().getFullYear();
+    if (liveYear !== currentYear) {
+      setCurrentYear(liveYear);
+    }
+  }, [currentYear]);
 
   // Inquiry category selection (clean, calm labels without noisy emojis)
   const inquiryCategories = isRtl
     ? [
-        { id: 'general', label: 'استفسار عام أو طلب شراء' },
-        { id: 'gaming', label: 'تجميعة حاسوب وهاردوير' },
-        { id: 'enterprise', label: 'شبكات وحلول شركات' },
-        { id: 'maintenance', label: 'صيانة ودعم فني' },
-      ]
+      { id: 'general', label: 'استفسار عام أو طلب شراء' },
+      { id: 'gaming', label: 'تجميعة حاسوب وهاردوير' },
+      { id: 'enterprise', label: 'شبكات وحلول شركات' },
+      { id: 'maintenance', label: 'صيانة ودعم فني' },
+    ]
     : [
-        { id: 'general', label: 'General & Sales Inquiry' },
-        { id: 'gaming', label: 'Custom PC & Hardware' },
-        { id: 'enterprise', label: 'Corporate Networks' },
-        { id: 'maintenance', label: 'Maintenance & Support' },
-      ];
+      { id: 'general', label: 'General & Sales Inquiry' },
+      { id: 'gaming', label: 'Custom PC & Hardware' },
+      { id: 'enterprise', label: 'Corporate Networks' },
+      { id: 'maintenance', label: 'Maintenance & Support' },
+    ];
 
   const [selectedInquiry, setSelectedInquiry] = useState(inquiryCategories[0].id);
 
@@ -60,9 +72,9 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
     phone: '',
     message: '',
   });
+  const [invalidField, setInvalidField] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState(false);
-  const [submitError, setSubmitError] = useState('');
   const [copiedPhone, setCopiedPhone] = useState(false);
   const [copiedEmail, setCopiedEmail] = useState(false);
 
@@ -95,23 +107,154 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
     setTimeout(() => setCopiedEmail(false), 2500);
   };
 
-  // Submit Contact Form
+  const normalizePhoneDigits = (raw = '') => {
+    const arabicIndic = '٠١٢٣٤٥٦٧٨٩';
+    const easternArabic = '۰۱۲۳۴۵۶۷۸۹';
+    return String(raw)
+      .replace(/[٠-٩]/g, (d) => String(arabicIndic.indexOf(d)))
+      .replace(/[۰-۹]/g, (d) => String(easternArabic.indexOf(d)))
+      .replace(/[\s\-().]/g, '')
+      .trim();
+  };
+
+  const isValidEgyptPhone = (raw = '') => {
+    const cleaned = normalizePhoneDigits(raw);
+    return /^(?:(?:\+|00)?20|0)?1[0125]\d{8}$/.test(cleaned) || /^(?:(?:\+|00)?20|0)[2-9]\d{7,8}$/.test(cleaned);
+  };
+
+  const focusContactField = (fieldId, fieldName) => {
+    setInvalidField(fieldName);
+    if (typeof document !== 'undefined') {
+      const el = document.getElementById(fieldId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => el.focus?.(), 180);
+      }
+    }
+  };
+
+  const handleContactFieldChange = (field, value) => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
+    if (invalidField === field) {
+      setInvalidField('');
+    }
+  };
+
+  // Submit Contact Form (All Fields Required + Toast Notifications)
   const handleSubmitContact = async (e) => {
     e.preventDefault();
-    if (!formData.full_name.trim() || !formData.email.trim() || !formData.message.trim()) {
-      setSubmitError(
-        isRtl
-          ? 'يرجى ملء الحقول المطلوبة (الاسم، البريد الإلكتروني، والرسالة)'
-          : 'Please fill all required fields'
+    setInvalidField('');
+
+    // 1. Inquiry Category (Required)
+    const categoryObj = inquiryCategories.find((c) => c.id === selectedInquiry);
+    if (!selectedInquiry || !categoryObj) {
+      toast?.error?.(
+        isRtl ? 'يرجى اختيار نوع الاستفسار أولاً' : 'Please select an inquiry topic first',
+        isRtl ? 'حقل مطلوب' : 'Required Field'
       );
+      setInvalidField('inquiry');
+      return;
+    }
+
+    // 2. Full Name (Required)
+    const cleanName = formData.full_name.trim();
+    if (!cleanName) {
+      toast?.error?.(
+        isRtl ? 'يرجى إدخال الاسم بالكامل' : 'Please enter your full name',
+        isRtl ? 'حقل مطلوب' : 'Required Field'
+      );
+      focusContactField('contact_full_name', 'full_name');
+      return;
+    }
+    if (cleanName.length < 3 || !/^[\p{L}\s.'-]+$/u.test(cleanName)) {
+      toast?.warning?.(
+        isRtl
+          ? 'يرجى كتابة الاسم بالكامل بشكل صحيح (أحرف حقيقية، 3 أحرف على الأقل)'
+          : 'Please enter a valid full name (letters only, at least 3 characters)',
+        isRtl ? 'تحقق من الاسم' : 'Invalid Name'
+      );
+      focusContactField('contact_full_name', 'full_name');
+      return;
+    }
+
+    // 3. Phone / WhatsApp (Required)
+    const cleanPhone = normalizePhoneDigits(formData.phone);
+    if (!cleanPhone) {
+      toast?.error?.(
+        isRtl ? 'يرجى إدخال رقم الهاتف أو واتساب للتواصل' : 'Please enter your phone or WhatsApp number',
+        isRtl ? 'حقل مطلوب' : 'Required Field'
+      );
+      focusContactField('contact_phone', 'phone');
+      return;
+    }
+    if (!isValidEgyptPhone(cleanPhone)) {
+      toast?.error?.(
+        isRtl
+          ? 'يرجى إدخال رقم هاتف مصري صحيح للتواصل (مثال: 01012345678)'
+          : 'Please enter a valid Egyptian phone number (e.g. 01012345678)',
+        isRtl ? 'رقم الهاتف غير صحيح' : 'Invalid Phone'
+      );
+      focusContactField('contact_phone', 'phone');
+      return;
+    }
+
+    // 4. Email Address (Required)
+    const cleanEmail = formData.email.trim();
+    if (!cleanEmail) {
+      toast?.error?.(
+        isRtl ? 'يرجى إدخال البريد الإلكتروني للتواصل وإرسال عرض السعر' : 'Please enter your email address',
+        isRtl ? 'حقل مطلوب' : 'Required Field'
+      );
+      focusContactField('contact_email', 'email');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+      toast?.error?.(
+        isRtl
+          ? 'يرجى إدخال صيغة بريد إلكتروني صحيحة (مثال: name@example.com)'
+          : 'Please enter a valid email address (e.g. name@example.com)',
+        isRtl ? 'البريد الإلكتروني غير صحيح' : 'Invalid Email'
+      );
+      focusContactField('contact_email', 'email');
+      return;
+    }
+
+    // 5. Message / Quote Details (Required)
+    const cleanMessage = formData.message.trim();
+    if (!cleanMessage) {
+      toast?.error?.(
+        isRtl
+          ? 'يرجى كتابة تفاصيل رسالتك أو طلب عرض السعر'
+          : 'Please write your message or quote request details',
+        isRtl ? 'حقل مطلوب' : 'Required Field'
+      );
+      focusContactField('contact_message', 'message');
+      return;
+    }
+    if (cleanMessage.length < 10) {
+      toast?.warning?.(
+        isRtl
+          ? 'يرجى توضيح تفاصيل الرسالة أو المنتجات المطلوبة بشكل كافٍ (10 أحرف على الأقل)'
+          : 'Please provide enough details in your message (at least 10 characters)',
+        isRtl ? 'تفاصيل غير كافية' : 'Message Too Short'
+      );
+      focusContactField('contact_message', 'message');
+      return;
+    }
+    if (cleanMessage.length > 2000) {
+      toast?.warning?.(
+        isRtl
+          ? 'تفاصيل الرسالة تتجاوز الحد المسموح (2000 حرف كحد أقصى)'
+          : 'Message cannot exceed 2000 characters',
+        isRtl ? 'تنبيه طول الرسالة' : 'Message Too Long'
+      );
+      focusContactField('contact_message', 'message');
       return;
     }
 
     setSubmitting(true);
-    setSubmitError('');
 
-    const categoryObj = inquiryCategories.find((c) => c.id === selectedInquiry);
-    const enrichedMessage = `[تصنيف الاستفسار: ${categoryObj?.label || selectedInquiry}]\n${formData.message}`;
+    const enrichedMessage = `[تصنيف الاستفسار: ${categoryObj?.label || selectedInquiry}]\n${cleanMessage}`;
 
     try {
       const apiHost = getApiHost();
@@ -121,9 +264,9 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          full_name: formData.full_name,
-          email: formData.email,
-          phone: formData.phone,
+          full_name: cleanName,
+          email: cleanEmail,
+          phone: cleanPhone,
           message: enrichedMessage,
           locale: isRtl ? 'ar' : 'en',
         }),
@@ -133,14 +276,26 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
       if (res.ok && json.success) {
         setSubmitSuccess(true);
         setFormData({ full_name: '', email: '', phone: '', message: '' });
+        toast?.success?.(
+          isRtl
+            ? 'تم استلام رسالتك بنجاح! سيتواصل معك فريق ترندلاين في أقرب وقت.'
+            : 'Your message has been sent! TrendLine team will contact you shortly.',
+          isRtl ? 'تم الإرسال بنجاح' : 'Message Sent'
+        );
       } else {
         const rawMsg =
           json.message || (isRtl ? 'فشل إرسال الرسالة، يرجى المحاولة لاحقاً' : 'Failed to send message');
-        setSubmitError(translateSystemMessage(rawMsg, lang));
+        toast?.error?.(
+          translateSystemMessage(rawMsg, lang),
+          isRtl ? 'تعذر إرسال الرسالة' : 'Submission Failed'
+        );
       }
     } catch (err) {
       console.error('Contact submit error:', err);
-      setSubmitError(isRtl ? 'تعذر الاتصال بالخادم، يرجى المحاولة لاحقاً' : 'Server connection error');
+      toast?.error?.(
+        isRtl ? 'تعذر الاتصال بالخادم، يرجى المحاولة لاحقاً' : 'Server connection error, please try again',
+        isRtl ? 'خطأ في الاتصال' : 'Connection Error'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -198,157 +353,97 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
             </div>
           </div>
 
-          {/* 1B. Calm & Clearly Segmented Contact Section */}
+          {/* 1B. Calm & Minimal Contact Section */}
           <section className="ecom-contact-section" id="contact-section">
             <div className="ecom-contact-container">
-              {/* Main Header */}
+              {/* Minimal Header */}
               <div className="contact-sec-header">
-                <span className="sec-eyebrow">
-                  <FaHeadset size={12} />
-                  <span>{isRtl ? 'خدمة العملاء والمبيعات' : 'Customer Care & Sales'}</span>
-                </span>
-                <h2>{isRtl ? 'تواصل معنا بالطريقة الأنسب لك' : 'Get in Touch Your Way'}</h2>
+                <h2>{isRtl ? 'تواصل معنا' : 'Get in Touch'}</h2>
                 <p>
                   {isRtl
-                    ? 'اختر قناة التواصل المباشر السريعة أو أرسل تفاصيل استفسارك وطلبك عبر النموذج المخصص أدناه.'
-                    : 'Choose a direct communication channel below or send your detailed inquiry through our contact form.'}
+                    ? 'متاحون للرد يومياً من 9:00 صباحاً حتى 12:00 منتصف الليل عبر القنوات المباشرة أو نموذج المراسلة.'
+                    : 'Available daily from 9:00 AM to 12:00 AM via direct channels or the inquiry form below.'}
                 </p>
               </div>
 
-              {/* TIER 1: CLEARLY SEGMENTED 3-COLUMN "قنوات التواصل المباشر" */}
-              <div className="direct-channels-showcase">
-                <div className="dc-showcase-bar">
-                  <div className="dc-bar-title">
-                    <span className="dc-bar-dot" />
-                    <h3>{isRtl ? 'قنوات التواصل المباشر' : 'Direct Contact Channels'}</h3>
-                  </div>
-                  <span className="dc-bar-hours">
-                    <FaClock size={12} />
-                    <span>
-                      {isRtl
-                        ? 'مواعيد الرد المباشر: يومياً 9:00 ص – 12:00 منتصف الليل'
-                        : 'Available Daily: 9:00 AM – 12:00 AM'}
+              {/* TIER 1: QUIET, UNIFIED 3-CHANNEL STRIP */}
+              <div
+                className="minimal-channels-bar"
+                role="region"
+                aria-label={isRtl ? 'قنوات التواصل المباشر' : 'Direct Contact Channels'}
+              >
+                {/* 1. Phone */}
+                <div className="mc-item">
+                  <a href="tel:+201281717577" className="mc-main-link">
+                    <span className="mc-icon phone">
+                      <FaPhone size={15} />
                     </span>
-                  </span>
+                    <span className="mc-text">
+                      <span className="mc-label">{isRtl ? 'الاتصال والمبيعات' : 'Phone & Sales'}</span>
+                      <strong className="mc-value" dir="ltr">+20 128 171 7577</strong>
+                    </span>
+                  </a>
+                  <button
+                    type="button"
+                    className={`mc-copy-btn ${copiedPhone ? 'copied' : ''}`}
+                    onClick={copyPhoneNumber}
+                    aria-label={isRtl ? 'نسخ رقم الهاتف' : 'Copy phone number'}
+                    title={copiedPhone ? (isRtl ? 'تم النسخ' : 'Copied') : (isRtl ? 'نسخ الرقم' : 'Copy')}
+                  >
+                    {copiedPhone ? <FaCheck size={13} /> : <FaCopy size={13} />}
+                  </button>
                 </div>
 
-                <div className="direct-channels-cards-grid">
-                  {/* Channel Card 1: Phone Hotline */}
-                  <div className="dc-channel-card card-phone">
-                    <div className="dc-card-top">
-                      <div className="dc-icon-box phone">
-                        <FaPhone size={17} />
-                      </div>
-                      <span className="dc-tag tag-blue">
-                        {isRtl ? 'خط المبيعات المباشر' : 'Sales Hotline'}
-                      </span>
-                    </div>
+                {/* 2. WhatsApp */}
+                <div className="mc-item">
+                  <a
+                    href="https://wa.me/201281717577?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%20%D8%AA%D8%B1%D9%86%D8%AF%D9%84%D8%A7%D9%8A%D9%86%D8%8C%20%D8%A3%D8%B1%D8%BA%D8%A8%20%D9%81%D9%8A%20%D8%A7%D8%B3%D8%AA%D9%81%D8%B3%D8%A7%D8%B1"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mc-main-link"
+                  >
+                    <span className="mc-icon whatsapp">
+                      <FaWhatsapp size={18} />
+                    </span>
+                    <span className="mc-text">
+                      <span className="mc-label">{isRtl ? 'واتساب مباشر' : 'WhatsApp Chat'}</span>
+                      <strong className="mc-value">
+                        {isRtl ? 'تحدث مع المبيعات الآن' : 'Start WhatsApp Chat'}
+                      </strong>
+                    </span>
+                  </a>
+                  <a
+                    href="https://wa.me/201281717577?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%20%D8%AA%D8%B1%D9%86%D8%AF%D9%84%D8%A7%D9%8A%D9%86%D8%8C%20%D8%A3%D8%B1%D8%BA%D8%A8%20%D9%81%D9%8A%20%D8%A7%D8%B3%D8%AA%D9%81%D8%B3%D8%A7%D8%B1"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mc-copy-btn ext-link"
+                    aria-label={isRtl ? 'فتح محادثة واتساب' : 'Open WhatsApp'}
+                    title={isRtl ? 'فتح محادثة واتساب' : 'Open WhatsApp'}
+                  >
+                    <FaArrowUpRightFromSquare size={12} />
+                  </a>
+                </div>
 
-                    <div className="dc-card-body">
-                      <h4>{isRtl ? 'الاتصال الهاتفي وخدمة العملاء' : 'Phone Support & Sales'}</h4>
-                      <p>
-                        {isRtl
-                          ? 'للاستفسار السريع عن توفر الأجهزة والأسعار ومتابعة وتأكيد الطلبات.'
-                          : 'For quick product availability checks, pricing, and order confirmation.'}
-                      </p>
-                      <div className="dc-value-pill" dir="ltr">
-                        +20 128 171 7577
-                      </div>
-                    </div>
-
-                    <div className="dc-card-actions dual-actions">
-                      <a href="tel:+201281717577" className="dc-btn primary-blue">
-                        <FaPhone size={12} />
-                        <span>{isRtl ? 'اتصال الآن' : 'Call Now'}</span>
-                      </a>
-                      <button
-                        type="button"
-                        className="dc-btn ghost-copy"
-                        onClick={copyPhoneNumber}
-                        title={isRtl ? 'نسخ رقم الهاتف' : 'Copy phone number'}
-                      >
-                        {copiedPhone ? <FaCheck size={12} /> : <FaCopy size={12} />}
-                        <span>{copiedPhone ? (isRtl ? 'تم النسخ' : 'Copied') : (isRtl ? 'نسخ الرقم' : 'Copy')}</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Channel Card 2: WhatsApp Instant Chat */}
-                  <div className="dc-channel-card card-whatsapp">
-                    <div className="dc-card-top">
-                      <div className="dc-icon-box whatsapp">
-                        <FaWhatsapp size={20} />
-                      </div>
-                      <span className="dc-tag tag-green">
-                        <i className="live-dot" />
-                        {isRtl ? 'رد فوري ومباشر' : 'Instant Reply'}
-                      </span>
-                    </div>
-
-                    <div className="dc-card-body">
-                      <h4>{isRtl ? 'محادثة واتساب الفورية' : 'WhatsApp Live Chat'}</h4>
-                      <p>
-                        {isRtl
-                          ? 'تحدث مباشرة مع مستشاري المبيعات وأرسل مواصفات التجميعة أو الأجهزة المطلوبة.'
-                          : 'Chat directly with our sales engineers and share your required hardware specs.'}
-                      </p>
-                      <div className="dc-value-pill" dir="ltr">
-                        +20 128 171 7577
-                      </div>
-                    </div>
-
-                    <div className="dc-card-actions">
-                      <a
-                        href="https://wa.me/201281717577?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%20%D8%AA%D8%B1%D9%86%D8%AF%D9%84%D8%A7%D9%8A%D9%86%D8%8C%20%D8%A3%D8%B1%D8%BA%D8%A8%20%D9%81%D9%8A%20%D8%A7%D8%B3%D8%AA%D9%81%D8%B3%D8%A7%D8%B1"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="dc-btn primary-whatsapp"
-                      >
-                        <FaWhatsapp size={15} />
-                        <span>{isRtl ? 'بدء محادثة واتساب' : 'Start WhatsApp Chat'}</span>
-                      </a>
-                    </div>
-                  </div>
-
-                  {/* Channel Card 3: Official Email & B2B */}
-                  <div className="dc-channel-card card-email">
-                    <div className="dc-card-top">
-                      <div className="dc-icon-box email">
-                        <FaEnvelope size={17} />
-                      </div>
-                      <span className="dc-tag tag-slate">
-                        {isRtl ? 'عروض أسعار وتوريدات' : 'B2B & Quotes'}
-                      </span>
-                    </div>
-
-                    <div className="dc-card-body">
-                      <h4>{isRtl ? 'البريد الإلكتروني الرسمي' : 'Official Email & Corporate'}</h4>
-                      <p>
-                        {isRtl
-                          ? 'لطلبات التوريد للمؤسسات والشركات وعروض الأسعار الرسمية والمراسلات المعتمدة.'
-                          : 'For corporate procurement, official price quotations, and formal inquiries.'}
-                      </p>
-                      <div className="dc-value-pill email-val" dir="ltr">
-                        ahmed.sayed@trendlineeg.com
-                      </div>
-                    </div>
-
-                    <div className="dc-card-actions dual-actions">
-                      <a href="mailto:ahmed.sayed@trendlineeg.com" className="dc-btn primary-slate">
-                        <FaEnvelope size={12} />
-                        <span>{isRtl ? 'إرسال بريد' : 'Send Email'}</span>
-                      </a>
-                      <button
-                        type="button"
-                        className="dc-btn ghost-copy"
-                        onClick={copyEmailAddress}
-                        title={isRtl ? 'نسخ البريد الإلكتروني' : 'Copy email'}
-                      >
-                        {copiedEmail ? <FaCheck size={12} /> : <FaCopy size={12} />}
-                        <span>{copiedEmail ? (isRtl ? 'تم النسخ' : 'Copied') : (isRtl ? 'نسخ البريد' : 'Copy')}</span>
-                      </button>
-                    </div>
-                  </div>
+                {/* 3. Official Email */}
+                <div className="mc-item">
+                  <a href="mailto:ahmed.sayed@trendlineeg.com" className="mc-main-link">
+                    <span className="mc-icon email">
+                      <FaEnvelope size={15} />
+                    </span>
+                    <span className="mc-text">
+                      <span className="mc-label">{isRtl ? 'البريد الإلكتروني وعروض الأسعار' : 'Email & Corporate Quotes'}</span>
+                      <strong className="mc-value" dir="ltr">ahmed.sayed@trendlineeg.com</strong>
+                    </span>
+                  </a>
+                  <button
+                    type="button"
+                    className={`mc-copy-btn ${copiedEmail ? 'copied' : ''}`}
+                    onClick={copyEmailAddress}
+                    aria-label={isRtl ? 'نسخ البريد الإلكتروني' : 'Copy email address'}
+                    title={copiedEmail ? (isRtl ? 'تم النسخ' : 'Copied') : (isRtl ? 'نسخ البريد' : 'Copy')}
+                  >
+                    {copiedEmail ? <FaCheck size={13} /> : <FaCopy size={13} />}
+                  </button>
                 </div>
               </div>
 
@@ -376,7 +471,7 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
                       <p>
                         {isRtl
                           ? 'شكراً لتواصلك مع ترندلاين. سيقوم فريق خدمة العملاء بالرد عليك في أقرب وقت عبر الهاتف أو البريد الإلكتروني.'
-                          : 'Thank you for contacting Trendline. Our support team will get back to you shortly.'}
+                          : 'Thank you for contacting TrendLine. Our support team will get back to you shortly.'}
                       </p>
                       <button
                         type="button"
@@ -387,13 +482,11 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
                       </button>
                     </div>
                   ) : (
-                    <form className="clean-contact-form" onSubmit={handleSubmitContact}>
-                      {submitError && <div className="form-error-banner">{submitError}</div>}
-
+                    <form className="clean-contact-form" noValidate onSubmit={handleSubmitContact}>
                       {/* Inquiry Type Selector */}
-                      <div className="inquiry-selector-block">
+                      <div className={`inquiry-selector-block ${invalidField === 'inquiry' ? 'has-field-error' : ''}`}>
                         <span className="selector-label">
-                          {isRtl ? 'نوع الاستفسار' : 'Inquiry Topic'}
+                          {isRtl ? 'نوع الاستفسار *' : 'Inquiry Topic *'}
                         </span>
                         <div className="selector-pills">
                           {inquiryCategories.map((cat) => (
@@ -401,7 +494,10 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
                               key={cat.id}
                               type="button"
                               className={`topic-pill ${selectedInquiry === cat.id ? 'active' : ''}`}
-                              onClick={() => setSelectedInquiry(cat.id)}
+                              onClick={() => {
+                                setSelectedInquiry(cat.id);
+                                if (invalidField === 'inquiry') setInvalidField('');
+                              }}
                             >
                               {cat.label}
                             </button>
@@ -410,53 +506,59 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
                       </div>
 
                       <div className="form-row-2col">
-                        <div className="form-field">
-                          <label>{isRtl ? 'الاسم بالكامل *' : 'Full Name *'}</label>
+                        <div className={`form-field ${invalidField === 'full_name' ? 'has-field-error' : ''}`}>
+                          <label htmlFor="contact_full_name">{isRtl ? 'الاسم بالكامل *' : 'Full Name *'}</label>
                           <div className="input-wrap">
                             <FaUser className="in-icon" size={13} />
                             <input
+                              id="contact_full_name"
+                              name="full_name"
                               type="text"
                               placeholder={isRtl ? 'الاسم الثلاثي' : 'Your full name'}
                               value={formData.full_name}
-                              onChange={(e) => setFormData({ ...formData, full_name: e.target.value })}
-                              required
+                              onChange={(e) => handleContactFieldChange('full_name', e.target.value)}
                             />
                           </div>
                         </div>
 
-                        <div className="form-field">
-                          <label>{isRtl ? 'رقم الهاتف / واتساب' : 'Phone / WhatsApp'}</label>
+                        <div className={`form-field ${invalidField === 'phone' ? 'has-field-error' : ''}`}>
+                          <label htmlFor="contact_phone">{isRtl ? 'رقم الهاتف / واتساب *' : 'Phone / WhatsApp *'}</label>
                           <div className="input-wrap">
                             <FaPhone className="in-icon" size={13} />
                             <input
+                              id="contact_phone"
+                              name="phone"
                               type="tel"
                               dir="ltr"
                               placeholder={isRtl ? '01xxxxxxxxx' : '+20 1xxxxxxxxx'}
                               value={formData.phone}
-                              onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                              onChange={(e) => handleContactFieldChange('phone', e.target.value)}
                             />
                           </div>
                         </div>
                       </div>
 
-                      <div className="form-field">
-                        <label>{isRtl ? 'البريد الإلكتروني *' : 'Email Address *'}</label>
+                      <div className={`form-field ${invalidField === 'email' ? 'has-field-error' : ''}`}>
+                        <label htmlFor="contact_email">{isRtl ? 'البريد الإلكتروني *' : 'Email Address *'}</label>
                         <div className="input-wrap">
                           <FaEnvelope className="in-icon" size={13} />
                           <input
+                            id="contact_email"
+                            name="email"
                             type="email"
                             dir="ltr"
                             placeholder="name@example.com"
                             value={formData.email}
-                            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                            required
+                            onChange={(e) => handleContactFieldChange('email', e.target.value)}
                           />
                         </div>
                       </div>
 
-                      <div className="form-field">
-                        <label>{isRtl ? 'تفاصيل الرسالة أو الطلب *' : 'Your Message *'}</label>
+                      <div className={`form-field ${invalidField === 'message' ? 'has-field-error' : ''}`}>
+                        <label htmlFor="contact_message">{isRtl ? 'تفاصيل الرسالة أو الطلب *' : 'Your Message *'}</label>
                         <textarea
+                          id="contact_message"
+                          name="message"
                           rows={3}
                           placeholder={
                             isRtl
@@ -464,8 +566,7 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
                               : 'Write your question or required product specs...'
                           }
                           value={formData.message}
-                          onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                          required
+                          onChange={(e) => handleContactFieldChange('message', e.target.value)}
                         />
                       </div>
 
@@ -487,11 +588,11 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
                 <div className="showroom-structured-card">
                   <div className="workspace-card-head showroom-head">
                     <div>
-                      <h3>{isRtl ? 'معرض ومقر ترندلاين الرسمي' : 'Official Showroom & HQ'}</h3>
+                      <h3>{isRtl ? 'معارض وفروع ترندلاين الرسمية' : 'Official Showrooms & Branches'}</h3>
                       <p>
                         {isRtl
-                          ? 'تشرفنا زيارتكم لمعاينة الأجهزة أو استلام طلباتكم مباشرة من المعرض.'
-                          : 'Visit our showroom to inspect devices in person or pick up your order.'}
+                          ? 'تشرفنا زيارتكم لمعاينة الأجهزة أو استلام طلباتكم مباشرة من فروعنا بوسط البلد.'
+                          : 'Visit our Downtown showrooms to inspect devices in person or pick up your order.'}
                       </p>
                     </div>
                     <span className="open-status-badge">
@@ -503,14 +604,14 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
                   <div className="showroom-facts-list">
                     <div className="sr-fact-row">
                       <div className="fact-icon">
-                        <FaBoxesStacked size={14} />
+                        <FaLocationDot size={15} />
                       </div>
                       <div className="fact-content">
-                        <span className="fact-label">{isRtl ? 'الفرع والمعرض' : 'Showroom Branch'}</span>
+                        <span className="fact-label">{isRtl ? 'فرع مول البستان' : 'El-Bostan Mall Branch'}</span>
                         <strong>
                           {isRtl
-                            ? 'مول البستان التجاري — متجر صابر (الطابق السفلي)'
-                            : 'El-Bostan Mall — Saber Store (Lower Ground)'}
+                            ? 'متجر صابر — الطابق السفلي — مول البستان — 5 شارع يوسف الجندي، باب اللوق، وسط البلد'
+                            : 'Saber Store — Lower Ground — El-Bostan Mall — 5 Youssef El-Gendy St., Bab El-Louk, Downtown'}
                         </strong>
                       </div>
                     </div>
@@ -520,11 +621,11 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
                         <FaLocationDot size={15} />
                       </div>
                       <div className="fact-content">
-                        <span className="fact-label">{isRtl ? 'العنوان التفصيلي' : 'Detailed Address'}</span>
+                        <span className="fact-label">{isRtl ? 'فرع شارع التحرير' : 'El-Tahrir St. Branch'}</span>
                         <strong>
                           {isRtl
-                            ? '5 شارع يوسف الجندي، باب اللوق، وسط البلد، القاهرة'
-                            : '5 Youssef El-Guindy St, Bab El-Louk, Downtown, Cairo'}
+                            ? '١٦٧ شارع التحرير، باب اللوق، وسط البلد، القاهرة'
+                            : '167 El-Tahrir St., Bab El-Louk, Downtown, Cairo'}
                         </strong>
                       </div>
                     </div>
@@ -548,7 +649,7 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
                         <FaShieldHalved size={14} />
                       </div>
                       <div className="fact-content">
-                        <span className="fact-label">{isRtl ? 'خدمات الفرع' : 'In-Store Services'}</span>
+                        <span className="fact-label">{isRtl ? 'خدمات الفروع' : 'In-Store Services'}</span>
                         <strong>
                           {isRtl
                             ? 'مبيعات مباشرة • استلام وفحص الطلبات • دعم فني وضمان'
@@ -589,7 +690,7 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
               <Link href={formatLangHref('/', lang)} className="footer-logo-link">
                 <Image
                   src="/assets/logo.png"
-                  alt="Trendline Systems"
+                  alt="TrendLine eg"
                   width={176}
                   height={50}
                   className="footer-logo-img"
@@ -597,57 +698,80 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
                 />
               </Link>
 
-              <p className="brand-summary">
+              {/* <p className="brand-summary">
                 {isRtl
-                  ? 'متجر ترندلاين سيستمز — وجهتك الموثوقة لأجهزة الكمبيوتر، الشبكات، أنظمة المراقبة، والهاردوير الأصلي بضمان رسمي وتوصيل سريع لكافة محافظات مصر.'
-                  : 'Trendline Systems — Your trusted store for authentic computers, networking gear, security systems, and enterprise hardware across Egypt.'}
-              </p>
+                  ? 'ترندلاين (TrendLine eg) — وجهتك الموثوقة لأجهزة الكمبيوتر، الشبكات، أنظمة المراقبة، وحلول التيار المنخفض والهاردوير الأصلي بضمان رسمي وتوصيل سريع لكافة محافظات مصر.'
+                  : 'TrendLine eg — Your trusted partner for authentic computers, networking gear, security systems, low-current solutions, and enterprise hardware across Egypt.'}
+              </p> */}
+
+              <div className="brand-about-pillars">
+                <span className="pillars-heading">{isRtl ? 'من نحن' : 'About Us'}</span>
+                <ul className="pillars-mini-list">
+                  <li>
+                    <strong>{isRtl ? 'الخبرة:' : 'Expertise:'}</strong>{' '}
+                    {isRtl
+                      ? 'فريقنا من المحترفين يتمتع بمعرفة واسعة وخبرة في تكامل الأنظمة.'
+                      : 'Our team of professionals has extensive knowledge and experience in systems integration.'}
+                  </li>
+                  <li>
+                    <strong>{isRtl ? 'الجودة:' : 'Quality:'}</strong>{' '}
+                    {isRtl
+                      ? 'نحن ملتزمون بتقديم منتجات وخدمات عالية الجودة تلبي معايير الصناعة.'
+                      : 'We are committed to delivering high-quality products and services that meet industry standards.'}
+                  </li>
+                  <li>
+                    <strong>{isRtl ? 'تركيزنا على العميل:' : 'Customer Focus:'}</strong>{' '}
+                    {isRtl
+                      ? 'رضاك هو أولويتنا، نحن نقدم حلولًا مخصصة ودعمًا استثنائيًا.'
+                      : 'Your satisfaction is our priority; we provide tailored solutions and exceptional support.'}
+                  </li>
+                  <li>
+                    <strong>{isRtl ? 'الابتكار:' : 'Innovation:'}</strong>{' '}
+                    {isRtl
+                      ? 'نحن نستخدم أحدث التقنيات لتقديم حلول مبتكرة وفعالة.'
+                      : 'We leverage the latest technologies to deliver innovative and effective solutions.'}
+                  </li>
+                </ul>
+              </div>
 
               <div className="footer-social-row">
                 <a
-                  href="https://wa.me/201281717577"
+                  href="https://api.whatsapp.com/send?phone=201281717577"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="soc-link whatsapp"
-                  aria-label="WhatsApp"
+                  aria-label={isRtl ? 'واتساب ترندلاين' : 'WhatsApp'}
+                  title={isRtl ? 'تواصل عبر واتساب' : 'Chat on WhatsApp'}
                 >
                   <FaWhatsapp size={16} />
                 </a>
                 <a
-                  href="https://facebook.com"
+                  href="https://www.facebook.com/Trendlineeg/"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="soc-link facebook"
                   aria-label="Facebook"
+                  title="Facebook"
                 >
                   <FaFacebookF size={14} />
                 </a>
                 <a
-                  href="https://instagram.com"
+                  href="https://www.instagram.com/trendlineeg/"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="soc-link instagram"
                   aria-label="Instagram"
+                  title="Instagram"
                 >
                   <FaInstagram size={15} />
                 </a>
                 <a
-                  href="https://youtube.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="soc-link youtube"
-                  aria-label="YouTube"
+                  href="tel:+201281717577"
+                  className="soc-link phone"
+                  aria-label={isRtl ? 'اتصال هاتفي مباشر' : 'Direct Phone Call'}
+                  title={isRtl ? 'اتصال مباشر: +20 128 171 7577' : 'Call Now: +20 128 171 7577'}
                 >
-                  <FaYoutube size={15} />
-                </a>
-                <a
-                  href="https://tiktok.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="soc-link tiktok"
-                  aria-label="TikTok"
-                >
-                  <FaTiktok size={14} />
+                  <FaPhone size={14} />
                 </a>
               </div>
             </div>
@@ -673,7 +797,7 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
                 </li>
                 <li>
                   <Link href={formatLangHref('/search', lang)}>
-                    {isRtl ? 'البحث المتقدم في المتجر' : 'Advanced Search'}
+                    {isRtl ? 'البحث في المتجر' : 'Advanced Search'}
                   </Link>
                 </li>
                 <li>
@@ -702,6 +826,11 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
                 <li>
                   <Link href={formatLangHref('/cart', lang)}>
                     {isRtl ? 'سلة التسوق وإتمام الشراء' : 'Shopping Cart'}
+                  </Link>
+                </li>
+                <li>
+                  <Link href={formatLangHref('/about', lang)}>
+                    {isRtl ? 'من نحن — عن ترندلاين' : 'About TrendLine'}
                   </Link>
                 </li>
                 <li>
@@ -746,11 +875,22 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
                 <li>
                   <FaLocationDot className="cs-icon" size={13} />
                   <div>
-                    <span className="cs-lbl">{isRtl ? 'المعرض:' : 'Showroom:'}</span>
+                    <span className="cs-lbl">{isRtl ? 'العنوان (1):' : 'Branch 1:'}</span>
                     <span>
                       {isRtl
-                        ? 'مول البستان التجاري، الطابق السفلي، باب اللوق، القاهرة'
-                        : 'El-Bostan Mall, Lower Ground Floor, Bab El-Louk, Cairo'}
+                        ? 'متجر صابر - الطابق السفلي - مول البستان - 5 شارع يوسف الجندي - باب اللوق'
+                        : 'Saber Store - Lower Ground Floor - El-Bostan Mall - 5 Youssef El-Gendy St. - Bab El-Louk'}
+                    </span>
+                  </div>
+                </li>
+                <li>
+                  <FaLocationDot className="cs-icon" size={13} />
+                  <div>
+                    <span className="cs-lbl">{isRtl ? 'العنوان (2):' : 'Branch 2:'}</span>
+                    <span>
+                      {isRtl
+                        ? '١٦٧ شارع التحرير - باب اللوق - وسط البلد'
+                        : '167 El-Tahrir St. - Bab El-Louk - Downtown, Cairo'}
                     </span>
                   </div>
                 </li>
@@ -830,16 +970,17 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
 
           {/* Bottom Copyright Bar */}
           <div className="footer-legal-bottom">
-            <p className="copyright-txt">
-              © 2019 - 2026 <strong>TrendLine Systems Eg</strong>.{' '}
+            <p className="copyright-txt" suppressHydrationWarning>
+              {`© 2019 - ${currentYear} `}
+              <strong>TrendLine eg</strong>.{' '}
               {isRtl ? 'جميع الحقوق محفوظة.' : 'All rights reserved.'}
             </p>
 
-            <p className="tax-txt">
+            {/* <p className="tax-txt">
               {isRtl
                 ? 'سجل تجاري وبطاقة ضريبية معتمدة | متجر إلكتروني رسمي'
                 : 'Registered Commercial Entity & Certified Tax ID'}
-            </p>
+            </p> */}
 
             <p className="dev-credit">
               <span>{isRtl ? 'تصميم وتطوير: ' : 'Developed by: '}</span>

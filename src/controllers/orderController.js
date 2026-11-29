@@ -51,13 +51,21 @@ class OrderController {
         cart_items = [], // [{ item_type: 'product'|'bundle', product_id, bundle_id, quantity }]
       } = req.body;
 
-      if (!customer_name || !customer_phone || !governorate || !city || !street_address) {
+      if (
+        !customer_name ||
+        !customer_phone ||
+        !customer_phone_2 ||
+        !governorate ||
+        !city ||
+        !street_address ||
+        !landmark
+      ) {
         return res.status(400).json({
           success: false,
           message:
             locale === 'en'
-              ? 'Customer name, phone, governorate, city, and street address are strictly required'
-              : 'يرجى إدخال الاسم ورقم الهاتف والمحافظة والمدينة والعنوان التفصيلي بالكامل',
+              ? 'Full name, primary phone, secondary phone, governorate, city, street address, and nearby landmark are required'
+              : 'يرجى إدخال الاسم ورقم الهاتف الأساسي والبديل والمحافظة والمدينة والعنوان التفصيلي والعلامة المميزة بالكامل',
         });
       }
 

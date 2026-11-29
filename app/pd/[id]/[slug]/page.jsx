@@ -10,6 +10,7 @@ import StoreProductCard from '@/src/components/common/StoreProductCard/StoreProd
 import { useToast, renderPillarIcon, DEFAULT_SHOWCASE_TABS } from '@/src/components/adminComponents';
 import { useCart } from '@/src/context/CartContext';
 import useTrendlineLang from '@/src/hooks/useTrendlineLang';
+import { buildProductSeo } from '@/src/utils/seoConfig';
 import {
   FaHouse,
   FaChevronLeft,
@@ -17,6 +18,7 @@ import {
   FaArrowLeft,
   FaMagnifyingGlassPlus,
   FaStar,
+  FaStarHalfStroke,
   FaRegStar,
   FaTruckFast,
   FaAward,
@@ -45,8 +47,67 @@ import {
   FaUpRightFromSquare,
   FaClockRotateLeft,
   FaWandMagicSparkles,
+  FaPenToSquare,
+  FaTrashCan,
+  FaComments,
+  FaPaperPlane,
 } from 'react-icons/fa6';
 import '../../ProductDetails.scss';
+
+const REVIEW_DEVICE_TOKEN_KEY = 'trendline_review_device_token';
+const USER_REVIEWS_STORAGE_KEY = 'trendline_user_reviews';
+const REVIEWER_NAME_STORAGE_KEY = 'trendline_reviewer_name';
+
+function getOrCreateReviewDeviceToken() {
+  if (typeof window === 'undefined') return '';
+  try {
+    let token = localStorage.getItem(REVIEW_DEVICE_TOKEN_KEY);
+    if (token && token.trim().length >= 16) return token.trim();
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      token = `${crypto.randomUUID()}-${Math.random().toString(36).slice(2, 10)}`;
+    } else {
+      token = `tl_${Math.random().toString(36).slice(2)}_${Math.random().toString(36).slice(2)}`;
+    }
+    localStorage.setItem(REVIEW_DEVICE_TOKEN_KEY, token);
+    return token;
+  } catch {
+    return '';
+  }
+}
+
+function readStoredUserReviews() {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(USER_REVIEWS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeStoredUserReviews(nextMap) {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(USER_REVIEWS_STORAGE_KEY, JSON.stringify(nextMap || {}));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function renderStarIcons(score = 5) {
+  const numeric = Math.max(0, Math.min(5, Number(score) || 0));
+  return [1, 2, 3, 4, 5].map((starIdx) => {
+    if (numeric >= starIdx - 0.2) {
+      return <FaStar key={starIdx} />;
+    }
+    if (numeric >= starIdx - 0.75) {
+      return <FaStarHalfStroke key={starIdx} />;
+    }
+    return <FaRegStar key={starIdx} />;
+  });
+}
 
 // Helper to pick an appropriate icon for each specification row
 function getSpecRowIcon(label = '', index = 0) {
@@ -111,6 +172,19 @@ function ProductDetailsContent() {
   const [selectedBundleProdIds, setSelectedBundleProdIds] = useState([]);
   const [bundleAddedSuccess, setBundleAddedSuccess] = useState(false);
 
+  // Customer 5-Star Rating & Review State (Synced with localStorage + DB)
+  const reviewsSectionRef = useRef(null);
+  const reviewFormRef = useRef(null);
+  const [userStoredReview, setUserStoredReview] = useState(null);
+  const [reviewRating, setReviewRating] = useState(0);
+  const [hoverRating, setHoverRating] = useState(0);
+  const [reviewerName, setReviewerName] = useState('');
+  const [reviewComment, setReviewComment] = useState('');
+  const [isEditingReview, setIsEditingReview] = useState(false);
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewDeleting, setReviewDeleting] = useState(false);
+  const [confirmDeleteReview, setConfirmDeleteReview] = useState(false);
+
   // Fetch product details
   useEffect(() => {
     if (!rawId) return;
@@ -120,7 +194,9 @@ function ProductDetailsContent() {
       setLoading(true);
       setNotFound(false);
       try {
-        const res = await fetch(`/api/v1/catalog/products/${encodeURIComponent(rawId)}`);
+        const res = await fetch(`/api/v1/catalog/products/${encodeURIComponent(rawId)}`, {
+          cache: 'no-store',
+        });
         const json = await res.json();
 
         if (!res.ok || !json?.success || !json?.data) {
@@ -135,6 +211,50 @@ function ProductDetailsContent() {
         if (isMounted) {
           setProduct(prod);
           setActiveImageIdx(0);
+          setIsEditingReview(false);
+          setConfirmDeleteReview(false);
+
+          // Sync same-browser review ownership from localStorage
+          if (typeof window !== 'undefined') {
+            const storedMap = readStoredUserReviews();
+            const savedForProduct = storedMap[String(prod.id)];
+            const savedName = localStorage.getItem(REVIEWER_NAME_STORAGE_KEY) || '';
+            const prodReviews = Array.isArray(prod.reviews) ? prod.reviews : [];
+
+            if (savedForProduct?.reviewId) {
+              const matchedDbReview = prodReviews.find(
+                (r) => String(r.id) === String(savedForProduct.reviewId)
+              );
+              if (matchedDbReview) {
+                const syncedRecord = {
+                  ...savedForProduct,
+                  rating: Number(matchedDbReview.rating),
+                  guest_name: matchedDbReview.guest_name,
+                  comment: matchedDbReview.comment || '',
+                };
+                storedMap[String(prod.id)] = syncedRecord;
+                writeStoredUserReviews(storedMap);
+                setUserStoredReview(syncedRecord);
+                setReviewRating(Number(matchedDbReview.rating));
+                setReviewerName(matchedDbReview.guest_name || savedName);
+                setReviewComment(matchedDbReview.comment || '');
+              } else {
+                // Review was deleted or hidden from Admin -> clear stale localStorage pointer
+                delete storedMap[String(prod.id)];
+                writeStoredUserReviews(storedMap);
+                setUserStoredReview(null);
+                setReviewRating(0);
+                setReviewerName(savedName);
+                setReviewComment('');
+              }
+            } else {
+              setUserStoredReview(null);
+              setReviewRating(0);
+              setReviewerName(savedName);
+              setReviewComment('');
+            }
+          }
+
           setLoading(false);
         }
 
@@ -500,7 +620,7 @@ function ProductDetailsContent() {
         label: isRtl ? 'الضمان والدعم الفني' : 'Warranty & Support',
         value: isRtl
           ? 'ضمان الوكيل المعتمد + دعم فني متكامل من ترند لاين'
-          : 'Authorized Dealer Warranty + Trendline Technical Support',
+          : 'Authorized Dealer Warranty + TrendLine Support',
       });
       rows.push({
         label: isRtl ? 'محتويات العبوة' : 'Package Contents',
@@ -753,6 +873,304 @@ function ProductDetailsContent() {
     setTimeout(() => setOrderSubmitted(false), 2500);
   };
 
+  // ================= CUSTOMER REVIEWS & RATINGS LOGIC =================
+  const reviewsList = useMemo(() => {
+    const raw = Array.isArray(product?.reviews) ? product.reviews : [];
+    return [...raw].sort(
+      (a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
+    );
+  }, [product?.reviews]);
+
+  const myReview = useMemo(() => {
+    if (!userStoredReview?.reviewId) return null;
+    return reviewsList.find((r) => String(r.id) === String(userStoredReview.reviewId)) || null;
+  }, [reviewsList, userStoredReview]);
+
+  const ratingStats = useMemo(() => {
+    const counts = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+    reviewsList.forEach((rev) => {
+      const r = Math.min(5, Math.max(1, Math.round(Number(rev.rating) || 5)));
+      counts[r] = (counts[r] || 0) + 1;
+    });
+    const total = Math.max(Number(product?.reviews_count || 0), reviewsList.length);
+    let avg = Number(product?.rating_avg || 0);
+    if (reviewsList.length > 0 && !(avg > 0)) {
+      const sum = reviewsList.reduce((acc, r) => acc + Number(r.rating || 0), 0);
+      avg = sum / reviewsList.length;
+    } else if (total === 0 && !(avg > 0)) {
+      avg = 5.0;
+    }
+    return {
+      counts,
+      total,
+      avg: Math.min(5, Math.max(0, avg)),
+    };
+  }, [reviewsList, product?.reviews_count, product?.rating_avg]);
+
+  const scrollToReviewsSection = () => {
+    reviewsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const getStarLabel = (stars) => {
+    const s = Number(stars) || 0;
+    if (isRtl) {
+      if (s === 5) return 'ممتاز (5 من 5)';
+      if (s === 4) return 'جيد جداً (4 من 5)';
+      if (s === 3) return 'جيد (3 من 5)';
+      if (s === 2) return 'مقبول (2 من 5)';
+      if (s === 1) return 'ضعيف (1 من 5)';
+      return 'اختر التقييم بالنجوم';
+    }
+    if (s === 5) return 'Excellent (5/5)';
+    if (s === 4) return 'Very Good (4/5)';
+    if (s === 3) return 'Good (3/5)';
+    if (s === 2) return 'Fair (2/5)';
+    if (s === 1) return 'Poor (1/5)';
+    return 'Select star rating';
+  };
+
+  const formatReviewDate = (isoStr) => {
+    if (!isoStr) return '';
+    try {
+      const dt = new Date(isoStr);
+      if (Number.isNaN(dt.getTime())) return '';
+      return dt.toLocaleDateString(isRtl ? 'ar-EG' : 'en-US', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+      });
+    } catch {
+      return '';
+    }
+  };
+
+  const handleStartEditMyReview = (targetReview = myReview) => {
+    if (!targetReview) return;
+    setReviewRating(Number(targetReview.rating) || 5);
+    setReviewerName(targetReview.guest_name || '');
+    setReviewComment(targetReview.comment || '');
+    setConfirmDeleteReview(false);
+    setIsEditingReview(true);
+    setTimeout(() => {
+      reviewFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+  };
+
+  const handleCancelEditMyReview = () => {
+    if (myReview) {
+      setReviewRating(Number(myReview.rating) || 5);
+      setReviewerName(myReview.guest_name || '');
+      setReviewComment(myReview.comment || '');
+    }
+    setIsEditingReview(false);
+  };
+
+  const handleSubmitReview = async (e) => {
+    e.preventDefault();
+    if (!product?.id || reviewSubmitting) return;
+
+    if (!reviewRating || reviewRating < 1 || reviewRating > 5) {
+      toast?.warning?.(
+        isRtl
+          ? 'يرجى اختيار التقييم بعدد النجوم (من نجمة واحدة إلى 5 نجوم)'
+          : 'Please choose a rating from 1 to 5 stars',
+        isRtl ? 'التقييم بالنجوم مطلوب' : 'Star Rating Required'
+      );
+      return;
+    }
+
+    const cleanName = reviewerName.trim();
+    if (cleanName.length < 2) {
+      toast?.warning?.(
+        isRtl
+          ? 'يرجى إدخال اسمك الكريم (حرفين على الأقل)'
+          : 'Please enter your name (at least 2 characters)',
+        isRtl ? 'الاسم مطلوب' : 'Name Required'
+      );
+      return;
+    }
+
+    const cleanComment = reviewComment.trim();
+    if (cleanComment.length < 3) {
+      toast?.warning?.(
+        isRtl
+          ? 'يرجى كتابة تعليقك أو تجربتك مع المنتج'
+          : 'Please write your review comment about this product',
+        isRtl ? 'نص التقييم مطلوب' : 'Review Comment Required'
+      );
+      return;
+    }
+
+    setReviewSubmitting(true);
+    try {
+      const clientToken = userStoredReview?.clientToken || getOrCreateReviewDeviceToken();
+      const isUpdatingExisting = Boolean(myReview?.id && userStoredReview?.reviewId);
+
+      const endpoint = isUpdatingExisting
+        ? `/api/v1/catalog/reviews/${encodeURIComponent(myReview.id)}`
+        : '/api/v1/catalog/reviews';
+
+      const res = await fetch(endpoint, {
+        method: isUpdatingExisting ? 'PUT' : 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(clientToken ? { 'x-review-token': clientToken } : {}),
+        },
+        body: JSON.stringify({
+          product_id: product.id,
+          guest_name: cleanName,
+          rating: reviewRating,
+          comment: cleanComment,
+          language: lang === 'en' ? 'en' : 'ar',
+          client_token: clientToken,
+        }),
+      });
+
+      const json = await res.json();
+      if (!res.ok || !json?.success || !json?.data) {
+        toast?.error?.(
+          json?.message ||
+            (isRtl ? 'حدث خطأ أثناء حفظ التقييم، حاول مرة أخرى' : 'Could not save your review')
+        );
+        return;
+      }
+
+      const savedReview = json.data;
+      const stats = json.product_stats;
+
+      // Persist ownership in localStorage for this browser/device
+      const storedMap = readStoredUserReviews();
+      const nextStoredRecord = {
+        reviewId: savedReview.id,
+        clientToken,
+        rating: Number(savedReview.rating),
+        guest_name: savedReview.guest_name,
+        comment: savedReview.comment || '',
+        updatedAt: savedReview.updated_at || savedReview.created_at,
+      };
+      storedMap[String(product.id)] = nextStoredRecord;
+      writeStoredUserReviews(storedMap);
+      try {
+        localStorage.setItem(REVIEWER_NAME_STORAGE_KEY, savedReview.guest_name || cleanName);
+      } catch {}
+
+      setUserStoredReview(nextStoredRecord);
+      setIsEditingReview(false);
+      setConfirmDeleteReview(false);
+
+      // Update product state immediately so UI & SEO reflect the new review & rating
+      setProduct((prev) => {
+        if (!prev) return prev;
+        const prevReviews = Array.isArray(prev.reviews) ? prev.reviews : [];
+        const existsIdx = prevReviews.findIndex((r) => String(r.id) === String(savedReview.id));
+        const nextReviews =
+          existsIdx >= 0
+            ? prevReviews.map((r, i) => (i === existsIdx ? savedReview : r))
+            : [savedReview, ...prevReviews];
+
+        const computedCount = stats?.reviews_count ?? nextReviews.length;
+        const computedAvg =
+          stats?.rating_avg && Number(stats.rating_avg) > 0
+            ? Number(stats.rating_avg).toFixed(2)
+            : (
+                nextReviews.reduce((acc, item) => acc + Number(item.rating || 0), 0) /
+                Math.max(1, nextReviews.length)
+              ).toFixed(2);
+
+        return {
+          ...prev,
+          reviews: nextReviews,
+          reviews_count: computedCount,
+          rating_avg: computedAvg,
+        };
+      });
+
+      toast?.success?.(
+        isUpdatingExisting || json.is_updated
+          ? isRtl
+            ? 'تم تعديل تقييمك ومراجعتك على المنتج بنجاح'
+            : 'Your product review has been updated'
+          : isRtl
+            ? 'شكراً لك! تم تسجيل تقييمك ومراجعتك على المنتج بنجاح'
+            : 'Thank you! Your rating and review have been saved'
+      );
+    } catch {
+      toast?.error?.(
+        isRtl ? 'تعذر الاتصال بالخادم لحفظ التقييم' : 'Network error while saving review'
+      );
+    } finally {
+      setReviewSubmitting(false);
+    }
+  };
+
+  const handleDeleteMyReview = async () => {
+    if (!myReview?.id || !userStoredReview?.clientToken || reviewDeleting) return;
+
+    setReviewDeleting(true);
+    try {
+      const res = await fetch(`/api/v1/catalog/reviews/${encodeURIComponent(myReview.id)}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-review-token': userStoredReview.clientToken,
+        },
+        body: JSON.stringify({
+          client_token: userStoredReview.clientToken,
+        }),
+      });
+
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        toast?.error?.(
+          json?.message || (isRtl ? 'تعذر حذف التقييم حالياً' : 'Failed to delete review')
+        );
+        return;
+      }
+
+      const deletedId = myReview.id;
+      const stats = json.product_stats;
+
+      // Remove from localStorage
+      const storedMap = readStoredUserReviews();
+      delete storedMap[String(product.id)];
+      writeStoredUserReviews(storedMap);
+
+      setUserStoredReview(null);
+      setIsEditingReview(false);
+      setConfirmDeleteReview(false);
+      setReviewRating(0);
+      setReviewComment('');
+
+      setProduct((prev) => {
+        if (!prev) return prev;
+        const nextReviews = (Array.isArray(prev.reviews) ? prev.reviews : []).filter(
+          (r) => String(r.id) !== String(deletedId)
+        );
+        const nextCount = stats?.reviews_count ?? nextReviews.length;
+        const nextAvg =
+          nextCount > 0 && stats?.rating_avg
+            ? Number(stats.rating_avg).toFixed(2)
+            : '5.00';
+        return {
+          ...prev,
+          reviews: nextReviews,
+          reviews_count: nextCount,
+          rating_avg: nextAvg,
+        };
+      });
+
+      toast?.success?.(
+        isRtl ? 'تم حذف تقييمك من المنتج بنجاح' : 'Your review was deleted successfully'
+      );
+    } catch {
+      toast?.error?.(
+        isRtl ? 'تعذر الاتصال بالخادم لحذف التقييم' : 'Network error while deleting review'
+      );
+    } finally {
+      setReviewDeleting(false);
+    }
+  };
+
   if (loading) {
     return (
       <div suppressHydrationWarning className="pd-page-wrapper" dir={isRtl ? 'rtl' : 'ltr'}>
@@ -821,8 +1239,8 @@ function ProductDetailsContent() {
   }
 
   const brandName = isRtl
-    ? (product.brand?.name_ar || product.brand?.name_en || 'ترند لاين')
-    : (product.brand?.name_en || product.brand?.name_ar || 'TRENDLINE');
+    ? (product.brand?.name_ar || product.brand?.name_en || 'ترندلاين')
+    : (product.brand?.name_en || product.brand?.name_ar || 'TrendLine');
   const productName = isRtl
     ? (product.name_ar || product.name_en || product.name)
     : (product.name_en || product.name_ar || product.name);
@@ -836,11 +1254,18 @@ function ProductDetailsContent() {
   const discountPercent =
     product.discount_percent ||
     (oldPrice ? Math.round(((oldPrice - currentPrice) / oldPrice) * 100) : 0);
-  const ratingValue = Number(product.rating_avg) > 0 ? Number(product.rating_avg).toFixed(1) : '4.8';
+  const ratingValue = ratingStats.avg > 0 ? ratingStats.avg.toFixed(1) : '5.0';
   const fullShortUrl = getFullShortShareUrl();
+  const { jsonLd: productJsonLd } = buildProductSeo(product, rawId, rawSlug);
 
   return (
     <div suppressHydrationWarning className="pd-page-wrapper" dir={isRtl ? 'rtl' : 'ltr'}>
+      {productJsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
+        />
+      )}
       <Navbar lang={lang} onToggleLang={setLang} />
 
       <div className="pd-container">
@@ -938,21 +1363,29 @@ function ProductDetailsContent() {
 
               {/* Rating & Price Row */}
               <div className="pd-rating-price-row">
-                <div className="rating-cluster">
+                <button
+                  type="button"
+                  className="rating-cluster rating-jump-btn"
+                  onClick={scrollToReviewsSection}
+                  title={isRtl ? 'عرض وإضافة التقييمات والمراجعات' : 'View & write customer reviews'}
+                >
                   <div
                     className="stars-row"
                     aria-label={isRtl ? `التقييم ${ratingValue} من 5` : `Rating ${ratingValue} out of 5`}
                   >
-                    <FaStar />
-                    <FaStar />
-                    <FaStar />
-                    <FaStar />
-                    <FaRegStar />
+                    {renderStarIcons(ratingStats.avg)}
                   </div>
+                  <strong className="rating-score-num">{ratingValue}</strong>
                   <span className="rating-count">
-                    ({ratingValue} {isRtl ? 'تقييمات' : 'reviews'})
+                    {ratingStats.total > 0
+                      ? isRtl
+                        ? `(${ratingStats.total} ${ratingStats.total === 1 ? 'تقييم' : 'تقييمات'})`
+                        : `(${ratingStats.total} ${ratingStats.total === 1 ? 'review' : 'reviews'})`
+                      : isRtl
+                        ? '(أضف أول تقييم)'
+                        : '(Write first review)'}
                   </span>
-                </div>
+                </button>
 
                 <div className="price-cluster">
                   {oldPrice && (
@@ -1617,6 +2050,393 @@ function ProductDetailsContent() {
                 <div className="spec-value">{row.value}</div>
               </div>
             ))}
+          </div>
+        </section>
+
+        {/* ================= CUSTOMER 5-STAR RATINGS & REVIEWS SECTION ================= */}
+        <section
+          id="product-reviews-section"
+          ref={reviewsSectionRef}
+          className="pd-reviews-card"
+          aria-label={isRtl ? 'تقييمات ومراجعات العملاء' : 'Customer Ratings & Reviews'}
+        >
+          <div className="reviews-card-header">
+            <div className="rch-title-wrap">
+              <span className="header-icon">
+                <FaStar />
+              </span>
+              <div>
+                <h3>{isRtl ? 'تقييمات ومراجعات المنتج' : 'Product Ratings & Reviews'}</h3>
+                <p>
+                  {isRtl
+                    ? 'شارك تجربتك وتقييمك من 5 نجوم لمساعدة العملاء الآخرين'
+                    : 'Share your 5-star rating and feedback to help other shoppers'}
+                </p>
+              </div>
+            </div>
+
+            <span className="reviews-count-badge">
+              {ratingStats.total > 0
+                ? isRtl
+                  ? `${ratingStats.total} ${ratingStats.total === 1 ? 'مراجعة مسجلة' : 'مراجعات مسجلة'}`
+                  : `${ratingStats.total} ${ratingStats.total === 1 ? 'Verified Review' : 'Verified Reviews'}`
+                : isRtl
+                  ? 'لا توجد مراجعات بعد'
+                  : 'No reviews yet'}
+            </span>
+          </div>
+
+          <div className="pd-reviews-grid">
+            {/* RIGHT / START COLUMN: Rating Summary + User Review Form / Saved Review Card */}
+            <div className="reviews-summary-and-form">
+              {/* 1. Overall Score & 5-Star Distribution */}
+              <div className="rating-overview-box">
+                <div className="score-big-col">
+                  <span className="big-num">{ratingValue}</span>
+                  <div className="big-stars">{renderStarIcons(ratingStats.avg)}</div>
+                  <small>
+                    {ratingStats.total > 0
+                      ? isRtl
+                        ? `من 5 نجوم (${ratingStats.total} تقييم)`
+                        : `out of 5 (${ratingStats.total} ${ratingStats.total === 1 ? 'rating' : 'ratings'})`
+                      : isRtl
+                        ? 'التقييم الافتراضي للمنتج'
+                        : 'Default product rating'}
+                  </small>
+                </div>
+
+                <div className="bars-breakdown-col">
+                  {[5, 4, 3, 2, 1].map((starLevel) => {
+                    const countForStar = ratingStats.counts[starLevel] || 0;
+                    const pct =
+                      reviewsList.length > 0
+                        ? Math.round((countForStar / reviewsList.length) * 100)
+                        : 0;
+                    return (
+                      <div key={starLevel} className="star-bar-row">
+                        <span className="star-lbl">
+                          {starLevel} <FaStar size={10} />
+                        </span>
+                        <div className="bar-track">
+                          <div className="bar-fill" style={{ width: `${pct}%` }} />
+                        </div>
+                        <span className="star-cnt">{countForStar}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 2. Interactive Review Box (Either User's Saved Review Summary OR Add/Edit Form) */}
+              <div id="pd-review-form-box" ref={reviewFormRef} className="review-interactive-box">
+                {myReview && !isEditingReview ? (
+                  <div className="my-saved-review-panel">
+                    <div className="msr-top">
+                      <span className="msr-badge">
+                        <FaCircleCheck size={12} />
+                        <span>
+                          {isRtl ? 'تقييمك المسجل لهذا المنتج' : 'Your Submitted Review'}
+                        </span>
+                      </span>
+                      <div className="msr-stars" aria-label={`${myReview.rating} / 5`}>
+                        {renderStarIcons(myReview.rating)}
+                      </div>
+                    </div>
+
+                    <div className="msr-author-line">
+                      <strong>{myReview.guest_name}</strong>
+                      {myReview.created_at && (
+                        <span>{formatReviewDate(myReview.updated_at || myReview.created_at)}</span>
+                      )}
+                    </div>
+
+                    <p className="msr-comment">{myReview.comment}</p>
+
+                    {confirmDeleteReview ? (
+                      <div className="msr-confirm-delete">
+                        <span>
+                          {isRtl
+                            ? 'هل تريد حذف تقييمك ومراجعتك نهائياً من هذا المنتج؟'
+                            : 'Delete your rating and review from this product?'}
+                        </span>
+                        <div className="confirm-btns">
+                          <button
+                            type="button"
+                            className="btn-cancel-del"
+                            onClick={() => setConfirmDeleteReview(false)}
+                            disabled={reviewDeleting}
+                          >
+                            {isRtl ? 'تراجع' : 'Cancel'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-confirm-del"
+                            onClick={handleDeleteMyReview}
+                            disabled={reviewDeleting}
+                          >
+                            <FaTrashCan size={12} />
+                            <span>
+                              {reviewDeleting
+                                ? isRtl
+                                  ? 'جاري الحذف...'
+                                  : 'Deleting...'
+                                : isRtl
+                                  ? 'تأكيد الحذف'
+                                  : 'Confirm Delete'}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="msr-actions">
+                        <button
+                          type="button"
+                          className="btn-edit-my-review"
+                          onClick={() => handleStartEditMyReview(myReview)}
+                        >
+                          <FaPenToSquare size={13} />
+                          <span>{isRtl ? 'تعديل التقييم أو الريفيو' : 'Edit Rating / Review'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-delete-my-review"
+                          onClick={() => setConfirmDeleteReview(true)}
+                        >
+                          <FaTrashCan size={13} />
+                          <span>{isRtl ? 'حذف' : 'Delete'}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <form className="pd-review-form" noValidate onSubmit={handleSubmitReview}>
+                    <div className="rf-head">
+                      <h4>
+                        {myReview && isEditingReview
+                          ? isRtl
+                            ? 'تعديل تقييمك ومراجعتك'
+                            : 'Update Your Rating & Review'
+                          : isRtl
+                            ? 'أضف تقييمك ومراجعتك للمنتج'
+                            : 'Write a Product Review'}
+                      </h4>
+                      {myReview && isEditingReview && (
+                        <button
+                          type="button"
+                          className="rf-cancel-edit"
+                          onClick={handleCancelEditMyReview}
+                        >
+                          {isRtl ? 'إلغاء التعديل' : 'Cancel'}
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Interactive 5-Star Picker */}
+                    <div className="rf-stars-picker-group">
+                      <label>
+                        {isRtl ? 'اختر التقييم من 5 نجوم' : 'Your Rating (out of 5)'}
+                        <span className="req">*</span>
+                      </label>
+                      <div
+                        className="stars-interactive-row"
+                        onMouseLeave={() => setHoverRating(0)}
+                      >
+                        <div className="stars-buttons" role="radiogroup">
+                          {[1, 2, 3, 4, 5].map((starVal) => {
+                            const activeLevel = hoverRating || reviewRating;
+                            const filled = starVal <= activeLevel;
+                            return (
+                              <button
+                                key={starVal}
+                                type="button"
+                                role="radio"
+                                aria-checked={reviewRating === starVal}
+                                className={`star-pick-btn ${filled ? 'filled' : ''}`}
+                                onMouseEnter={() => setHoverRating(starVal)}
+                                onClick={() => setReviewRating(starVal)}
+                                title={`${starVal} / 5`}
+                              >
+                                {filled ? <FaStar /> : <FaRegStar />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <span className={`star-live-hint ${(hoverRating || reviewRating) > 0 ? 'selected' : ''}`}>
+                          {getStarLabel(hoverRating || reviewRating)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Reviewer Name */}
+                    <div className="rf-field">
+                      <label htmlFor="pd-reviewer-name">
+                        {isRtl ? 'الاسم الكريم' : 'Your Name'}
+                        <span className="req">*</span>
+                      </label>
+                      <input
+                        id="pd-reviewer-name"
+                        type="text"
+                        maxLength={80}
+                        placeholder={isRtl ? 'مثال: أحمد محمد' : 'e.g. Ahmed Mohamed'}
+                        value={reviewerName}
+                        onChange={(e) => setReviewerName(e.target.value)}
+                      />
+                    </div>
+
+                    {/* Review Comment */}
+                    <div className="rf-field">
+                      <label htmlFor="pd-review-comment">
+                        {isRtl ? 'رأيك وتجربتك مع المنتج' : 'Your Review'}
+                        <span className="req">*</span>
+                      </label>
+                      <textarea
+                        id="pd-review-comment"
+                        rows={3}
+                        maxLength={1500}
+                        placeholder={
+                          isRtl
+                            ? 'اكتب رأيك في جودة وأداء المنتج...'
+                            : 'Share your thoughts about the quality and performance of this product...'
+                        }
+                        value={reviewComment}
+                        onChange={(e) => setReviewComment(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="rf-submit-row">
+                      <button
+                        type="submit"
+                        className="btn-submit-review"
+                        disabled={reviewSubmitting}
+                      >
+                        <FaPaperPlane size={13} />
+                        <span>
+                          {reviewSubmitting
+                            ? isRtl
+                              ? 'جاري الحفظ...'
+                              : 'Saving...'
+                            : myReview && isEditingReview
+                              ? isRtl
+                                ? 'حفظ التعديلات'
+                                : 'Save Changes'
+                              : isRtl
+                                ? 'نشر التقييم والمراجعة'
+                                : 'Submit Review'}
+                        </span>
+                      </button>
+
+                      {myReview && isEditingReview && (
+                        <button
+                          type="button"
+                          className="btn-inline-delete"
+                          disabled={reviewDeleting}
+                          onClick={handleDeleteMyReview}
+                        >
+                          <FaTrashCan size={12} />
+                          <span>{isRtl ? 'حذف التقييم' : 'Delete Review'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </form>
+                )}
+              </div>
+            </div>
+
+            {/* LEFT / END COLUMN: Public Customer Reviews List */}
+            <div className="reviews-feed-column">
+              {reviewsList.length === 0 ? (
+                <div className="reviews-empty-state">
+                  <div className="empty-rev-icon">
+                    <FaComments />
+                  </div>
+                  <h4>
+                    {isRtl
+                      ? 'لا توجد مراجعات مكتوبة لهذا المنتج حتى الآن'
+                      : 'No customer reviews for this product yet'}
+                  </h4>
+                  <p>
+                    {isRtl
+                      ? 'كن أول من يقيّم هذا المنتج من 5 نجوم ويشارك رأيه مع زوار المتجر.'
+                      : 'Be the first to rate this product out of 5 stars and share your experience.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="reviews-cards-list">
+                  {reviewsList.map((rev) => {
+                    const isMine = Boolean(
+                      myReview?.id && String(rev.id) === String(myReview.id)
+                    );
+                    const initials = String(rev.guest_name || 'U')
+                      .trim()
+                      .slice(0, 2)
+                      .toUpperCase();
+                    return (
+                      <article
+                        key={rev.id}
+                        className={`customer-review-card ${isMine ? 'is-own-review' : ''}`}
+                      >
+                        <div className="crc-header">
+                          <div className="crc-author">
+                            <div className="crc-avatar">{initials}</div>
+                            <div className="crc-meta">
+                              <div className="crc-name-row">
+                                <strong>{rev.guest_name}</strong>
+                                {isMine && (
+                                  <span className="own-tag">
+                                    {isRtl ? 'تقييمك' : 'Your Review'}
+                                  </span>
+                                )}
+                              </div>
+                              {rev.created_at && (
+                                <span className="crc-date">
+                                  {formatReviewDate(rev.updated_at || rev.created_at)}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="crc-right-side">
+                            <div className="crc-stars-pill">
+                              <span className="stars-icons">{renderStarIcons(rev.rating)}</span>
+                              <strong>{Number(rev.rating).toFixed(1)}</strong>
+                            </div>
+
+                            {isMine && (
+                              <div className="crc-own-quick-btns">
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartEditMyReview(rev)}
+                                  title={isRtl ? 'تعديل تقييمك' : 'Edit your review'}
+                                >
+                                  <FaPenToSquare size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="danger"
+                                  onClick={() => {
+                                    setIsEditingReview(false);
+                                    setConfirmDeleteReview(true);
+                                    reviewFormRef.current?.scrollIntoView({
+                                      behavior: 'smooth',
+                                      block: 'center',
+                                    });
+                                  }}
+                                  title={isRtl ? 'حذف تقييمك' : 'Delete your review'}
+                                >
+                                  <FaTrashCan size={12} />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {rev.comment && <p className="crc-comment">{rev.comment}</p>}
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </section>
 

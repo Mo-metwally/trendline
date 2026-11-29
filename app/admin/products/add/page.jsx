@@ -1200,26 +1200,135 @@ export default function AddProductPage() {
     );
   }, [nameAr, nameEn, originalPrice, selectedCategoryIds]);
 
-  // Main Submit Handler
+  const focusAdminField = (fieldId, fallbackScrollY = 0) => {
+    if (typeof document !== 'undefined') {
+      const el = fieldId ? document.getElementById(fieldId) : null;
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => el.focus?.(), 180);
+        return;
+      }
+    }
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: fallbackScrollY, behavior: 'smooth' });
+    }
+  };
+
+  // Main Submit Handler (Comprehensive Toast Validations for All Required Fields)
   const handleSubmit = async (publishImmediately = true) => {
     setErrorMessage('');
     setSuccessMessage('');
 
-    // Mandatory Category Validation Check
+    // 1. Arabic Product Name (Required)
+    if (!nameAr.trim()) {
+      const msg = isRtl ? 'يرجى إدخال اسم المنتج بالعربية' : 'Please enter the Arabic product name';
+      setErrorMessage(msg);
+      toast.error(msg, isRtl ? 'حقل مطلوب' : 'Required Field');
+      focusAdminField('prod_name_ar', 0);
+      return;
+    }
+
+    // 2. English Product Name (Required)
+    if (!nameEn.trim()) {
+      const msg = isRtl ? 'يرجى إدخال اسم المنتج بالإنجليزية' : 'Please enter the English product name';
+      setErrorMessage(msg);
+      toast.error(msg, isRtl ? 'حقل مطلوب' : 'Required Field');
+      focusAdminField('prod_name_en', 0);
+      return;
+    }
+
+    // 3. URL Slug (Required)
+    const effectiveSlug =
+      slug.trim() ||
+      nameEn
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)+/g, '');
+    if (!effectiveSlug) {
+      const msg = isRtl
+        ? 'يرجى إدخال الرابط الدائم الفريد للمنتج (URL Slug)'
+        : 'Please enter a valid URL Slug for the product';
+      setErrorMessage(msg);
+      toast.error(msg, isRtl ? 'حقل مطلوب' : 'Required Field');
+      focusAdminField('prod_slug', 120);
+      return;
+    }
+
+    // 4. Wait if media is still uploading/compressing
+    if (
+      coverLoading ||
+      galleryLoading ||
+      videoLoading ||
+      coverMedia?.uploading ||
+      galleryMedia.some((g) => g.uploading) ||
+      videoMedia.some((v) => v.uploading)
+    ) {
+      const msg = isRtl
+        ? 'يرجى الانتظار ثوانٍ حتى يكتمل رفع وضغط الصور أو الفيديو قبل الحفظ'
+        : 'Please wait until media upload and compression finish before saving';
+      toast.warning(msg, isRtl ? 'جارٍ معالجة الوسائط' : 'Media Uploading');
+      return;
+    }
+
+    // 5. Mandatory Category Validation Check
     if (selectedCategoryIds.length === 0) {
       setCategoryValidationError(true);
-      setErrorMessage(isRtl ? 'يجب اختيار قسم واحد على الأقل للمنتج' : 'At least one category must be selected');
-      window.scrollTo({ top: 380, behavior: 'smooth' });
+      const msg = isRtl
+        ? 'يجب اختيار قسم فرعي واحد على الأقل للمنتج قبل الحفظ'
+        : 'Please select at least one subcategory for the product';
+      setErrorMessage(msg);
+      toast.error(msg, isRtl ? 'القسم مطلوب' : 'Category Required');
+      focusAdminField('prod_category_card', 420);
       return;
     }
 
-    if (!nameAr.trim() || !nameEn.trim() || !originalPrice) {
-      setErrorMessage(isRtl ? 'يرجى ملء الحقول الإجبارية (الاسم باللغتين وسعر البيع)' : 'Please fill all required fields');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    // 6. Retail / Original Price (Required & > 0)
+    const parsedOrigPrice = parseFloat(originalPrice);
+    if (!originalPrice || Number.isNaN(parsedOrigPrice) || parsedOrigPrice <= 0) {
+      const msg = isRtl
+        ? 'يرجى إدخال سعر البيع الأصلي للمنتج بقيمة أكبر من صفر'
+        : 'Please enter a valid retail price greater than zero';
+      setErrorMessage(msg);
+      toast.error(msg, isRtl ? 'السعر مطلوب' : 'Price Required');
+      focusAdminField('prod_original_price', 750);
       return;
     }
 
-    // Check if any active uniqueness conflict exists
+    // 7. Sale Price sanity check (if entered)
+    if (salePrice !== '' && salePrice !== null) {
+      const parsedSale = parseFloat(salePrice);
+      if (Number.isNaN(parsedSale) || parsedSale < 0) {
+        const msg = isRtl ? 'يرجى إدخال سعر عرض صحيح' : 'Please enter a valid sale price';
+        setErrorMessage(msg);
+        toast.warning(msg, isRtl ? 'تحقق من سعر العرض' : 'Invalid Sale Price');
+        focusAdminField('prod_sale_price', 750);
+        return;
+      }
+      if (parsedSale > 0 && parsedSale >= parsedOrigPrice) {
+        const msg = isRtl
+          ? 'سعر العرض يجب أن يكون أقل من سعر البيع الأصلي'
+          : 'Sale price must be lower than the retail original price';
+        setErrorMessage(msg);
+        toast.warning(msg, isRtl ? 'تحقق من سعر العرض' : 'Invalid Sale Price');
+        focusAdminField('prod_sale_price', 750);
+        return;
+      }
+    }
+
+    // 8. Stock Quantity (Required & >= 0)
+    const parsedStock = parseInt(stockQuantity, 10);
+    if (String(stockQuantity).trim() === '' || Number.isNaN(parsedStock) || parsedStock < 0) {
+      const msg = isRtl
+        ? 'يرجى إدخال الكمية المتوفرة بالمستودع (0 أو أكثر)'
+        : 'Please enter a valid stock quantity (0 or greater)';
+      setErrorMessage(msg);
+      toast.error(msg, isRtl ? 'الكمية مطلوبة' : 'Stock Required');
+      focusAdminField('prod_stock_qty', 950);
+      return;
+    }
+
+    // 9. Check if any active uniqueness conflict exists
     const activeConflicts = Object.values(uniquenessErrors).filter(Boolean);
     if (activeConflicts.length > 0) {
       setErrorMessage(activeConflicts[0]);
@@ -1476,8 +1585,8 @@ export default function AddProductPage() {
                       <span className="req">*</span>
                     </label>
                     <input
+                      id="prod_name_ar"
                       type="text"
-                      required
                       className={uniquenessErrors.name_ar ? 'has-unique-error' : ''}
                       placeholder={isRtl ? 'مثال: سويتش سيسكو كاتاليست 2960 جيجابت إيثرنت' : 'e.g. Cisco Catalyst 2960 Switch'}
                       value={nameAr}
@@ -1501,8 +1610,8 @@ export default function AddProductPage() {
                       <span className="req">*</span>
                     </label>
                     <input
+                      id="prod_name_en"
                       type="text"
-                      required
                       className={uniquenessErrors.name_en ? 'has-unique-error' : ''}
                       placeholder="e.g. Cisco Catalyst 2960 Gigabit Switch"
                       value={nameEn}
@@ -1533,8 +1642,8 @@ export default function AddProductPage() {
                     </button>
                   </label>
                   <input
+                    id="prod_slug"
                     type="text"
-                    required
                     className={uniquenessErrors.slug ? 'has-unique-error' : ''}
                     placeholder="cisco-catalyst-2960-gigabit-switch"
                     value={slug}
@@ -2031,6 +2140,7 @@ export default function AddProductPage() {
                   Card 3: CATEGORY HIERARCHY TREE SELECTOR
                  ============================================================== */}
               <div
+                id="prod_category_card"
                 className="form-section-card"
                 style={categoryValidationError ? { borderColor: '#ef4444', boxShadow: '0 0 0 3px rgba(239, 68, 68, 0.15)' } : {}}
               >
@@ -2486,10 +2596,10 @@ export default function AddProductPage() {
                       <span className="req">*</span>
                     </label>
                     <input
+                      id="prod_original_price"
                       type="number"
                       step="0.01"
                       min="0"
-                      required
                       placeholder="0.00"
                       value={originalPrice}
                       onChange={(e) => setOriginalPrice(e.target.value)}
@@ -2502,6 +2612,7 @@ export default function AddProductPage() {
                       <span className="label-hint">{isRtl ? 'اختياري' : 'Optional'}</span>
                     </label>
                     <input
+                      id="prod_sale_price"
                       type="number"
                       step="0.01"
                       min="0"
@@ -2678,9 +2789,9 @@ export default function AddProductPage() {
                       <span className="req">*</span>
                     </label>
                     <input
+                      id="prod_stock_qty"
                       type="number"
                       min="0"
-                      required
                       value={stockQuantity}
                       onChange={(e) => setStockQuantity(e.target.value)}
                     />

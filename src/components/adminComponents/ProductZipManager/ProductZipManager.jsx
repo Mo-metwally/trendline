@@ -326,7 +326,7 @@ export async function generateStandardSampleZip(categories = []) {
 
       ctx.fillStyle = '#64748b';
       ctx.font = '22px Arial';
-      ctx.fillText('Trendline Tech — Numbered Folder Sample', 450, 760);
+      ctx.fillText('TrendLine eg — Numbered Folder Sample', 450, 760);
 
       canvas.toBlob((blob) => resolve(blob), 'image/png');
     });

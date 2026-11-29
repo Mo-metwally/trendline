@@ -756,6 +756,20 @@
         grid-column: 1 / -1;
       }
 
+      &.has-field-error {
+        label {
+          color: #dc2626;
+        }
+
+        .input-wrap input,
+        .input-wrap textarea,
+        .gov-selected-display {
+          border-color: #ef4444 !important;
+          background: #fffafa !important;
+          box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.14) !important;
+        }
+      }
+
       label {
         font-size: 13px;
         font-weight: 700;

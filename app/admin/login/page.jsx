@@ -24,7 +24,7 @@ export default function AdminLoginPage() {
   const t = {
     ar: {
       badge: 'لوحة التحكم والـ ERP',
-      brandTitle: 'ترندلاين تك',
+      brandTitle: 'ترندلاين',
       brandSubtitle: 'تسجيل دخول الإدارة والمستودعات',
       emailLabel: 'البريد الإلكتروني',
       emailPlaceholder: 'name@trendlineeg.com',
@@ -41,7 +41,7 @@ export default function AdminLoginPage() {
     },
     en: {
       badge: 'ERP & Admin Portal',
-      brandTitle: 'Trendline Tech',
+      brandTitle: 'TrendLine eg',
       brandSubtitle: 'Admin & Warehouse Management Portal',
       emailLabel: 'Email Address',
       emailPlaceholder: 'name@trendlineeg.com',

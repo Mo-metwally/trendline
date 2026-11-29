@@ -33,7 +33,7 @@ import './TermsPage.scss';
 const TERMS_DATA = {
   ar: {
     badge: 'الوثيقة القانونية المعتمدة • Official Charter',
-    pageTitle: 'الشروط والأحكام – TRENDLINE Systems',
+    pageTitle: 'الشروط والأحكام – TrendLine eg',
     welcomeLead: 'عزيزي العميل، برجاء الاطلاع على الشروط التالية لضمان تقديم أفضل خدمة.',
     searchPlaceholder: 'ابحث في بنود الضمان، الاستبدال، الدفع، أو التسليم...',
     printBtn: 'طباعة الشروط والأحكام',
@@ -41,7 +41,7 @@ const TERMS_DATA = {
     noResults: 'لا توجد بنود مطابقة لعبارة البحث الحالية.',
     tocHeading: 'فهرس الأقسام الرئيسية',
     needHelpTitle: 'هل لديك استفسار حول عرض سعر أو ضمان؟',
-    needHelpText: 'فريق المبيعات والدعم الفني في TRENDLINE Systems جاهز لمساعدتك وتوضيح كافة التفاصيل.',
+    needHelpText: 'فريق المبيعات والدعم الفني في TrendLine جاهز لمساعدتك وتوضيح كافة التفاصيل.',
     whatsappBtn: 'تواصل عبر واتساب',
     callBtn: 'اتصال مباشر',
     browseProductsBtn: 'تصفح منتجات المتجر',
@@ -222,7 +222,7 @@ const TERMS_DATA = {
   },
   en: {
     badge: 'Official Legal & Warranty Charter',
-    pageTitle: 'Terms & Conditions – TRENDLINE Systems',
+    pageTitle: 'Terms & Conditions – TrendLine eg',
     welcomeLead: 'Dear Customer, please review the following terms carefully to ensure we deliver the best service experience.',
     searchPlaceholder: 'Search warranty, returns, payment, or delivery clauses...',
     printBtn: 'Print Charter',
@@ -230,7 +230,7 @@ const TERMS_DATA = {
     noResults: 'No clauses matched your current search query.',
     tocHeading: 'Charter Sections',
     needHelpTitle: 'Questions about a quotation or warranty?',
-    needHelpText: 'Our engineering sales and customer support team at TRENDLINE Systems is ready to assist you.',
+    needHelpText: 'Our engineering sales and customer support team at TrendLine is ready to assist you.',
     whatsappBtn: 'WhatsApp Support',
     callBtn: 'Direct Call',
     browseProductsBtn: 'Explore Store Catalog',
@@ -709,7 +709,7 @@ function TermsPageContent() {
             )}
 
             {/* =================================================================
-                OFFICIAL TRENDLINE SYSTEMS CLOSING SIGNATURE SEAL
+                OFFICIAL TRENDLINE EG CLOSING SIGNATURE SEAL
                 ================================================================= */}
             {/* <section className="charter-signature-seal">
               <div className="seal-glow" aria-hidden="true" />
@@ -718,7 +718,7 @@ function TermsPageContent() {
                   <FaCheck size={16} />
                 </div>
                 <div className="seal-brand-block" dir="ltr">
-                  <h3 className="seal-brand-name">TRENDLINE Systems</h3>
+                  <h3 className="seal-brand-name">TrendLine eg</h3>
                   <p className="seal-brand-motto">Empowering Connectivity, Securing Growth.</p>
                 </div>
               </div>
@@ -757,7 +757,7 @@ export default function TermsAndConditionsPage() {
             fontWeight: 800,
           }}
         >
-          TRENDLINE Systems — جاري تحميل الشروط والأحكام...
+          TrendLine — جاري تحميل الشروط والأحكام...
         </div>
       }
     >

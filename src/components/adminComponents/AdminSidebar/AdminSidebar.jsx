@@ -263,7 +263,7 @@ export default function AdminSidebar({ isCollapsed, onToggleCollapse, lang = 'ar
           </div>
           {!isCollapsed && (
             <div>
-              <h2 className="brand-title">Trendline Tech</h2>
+              <h2 className="brand-title">TrendLine eg</h2>
               <span className="brand-sub">{isRtl ? 'لوحة تحكم ERP' : 'ERP Control Portal'}</span>
             </div>
           )}

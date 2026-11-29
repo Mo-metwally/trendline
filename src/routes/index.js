@@ -23,7 +23,7 @@ router.get('/health', (req, res) => {
     status: 'healthy',
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
-    service: 'Trendline Tech ERP & E-Commerce API',
+    service: 'TrendLine eg ERP & E-Commerce API',
   });
 });
 

@@ -13,6 +13,7 @@ import {
   AdminStatusBadge,
   AdminModal,
   CustomSelect,
+  useToast,
 } from '@/src/components/adminComponents';
 import {
   FaFolderTree,
@@ -69,6 +70,7 @@ function renderCategoryIcon(iconUrl) {
 export default function AdminCategoriesPage() {
   const router = useRouter();
   const { data: session, status } = useSession();
+  const toast = useToast();
   const [adminUser, setAdminUser] = useState(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [lang, setLang] = useState('ar');
@@ -318,8 +320,25 @@ export default function AdminCategoriesPage() {
   // Save Category (Create or Update)
   const handleSubmitCategory = async (e) => {
     e.preventDefault();
-    if (!formData.name_ar.trim() || !formData.name_en.trim() || !formData.slug.trim()) {
-      alert(isRtl ? 'يرجى ملء جميع الحقول المطلوبة (الاسم بالعربية والإنجليزية والـ Slug)' : 'Please fill all required fields');
+    if (!formData.name_ar.trim()) {
+      toast.error(
+        isRtl ? 'يرجى إدخال اسم القسم بالعربية' : 'Please enter the Arabic category name',
+        isRtl ? 'حقل مطلوب' : 'Required Field'
+      );
+      return;
+    }
+    if (!formData.name_en.trim()) {
+      toast.error(
+        isRtl ? 'يرجى إدخال اسم القسم بالإنجليزية' : 'Please enter the English category name',
+        isRtl ? 'حقل مطلوب' : 'Required Field'
+      );
+      return;
+    }
+    if (!formData.slug.trim()) {
+      toast.error(
+        isRtl ? 'يرجى إدخال الرابط الدائم (Slug)' : 'Please enter the URL Slug',
+        isRtl ? 'حقل مطلوب' : 'Required Field'
+      );
       return;
     }
 
@@ -355,11 +374,16 @@ export default function AdminCategoriesPage() {
         throw new Error(data.message || 'Operation failed');
       }
 
+      toast.success(
+        editingCategory
+          ? (isRtl ? 'تم تحديث بيانات القسم بنجاح' : 'Category updated successfully')
+          : (isRtl ? 'تم إضافة القسم بنجاح' : 'Category created successfully')
+      );
       setIsModalOpen(false);
       await fetchData();
     } catch (err) {
       console.error(err);
-      alert(err.message || 'Error occurred');
+      toast.error(err.message || (isRtl ? 'حدث خطأ أثناء حفظ القسم' : 'Error occurred'));
     } finally {
       setActionLoading(false);
     }
@@ -407,14 +431,15 @@ export default function AdminCategoriesPage() {
 
       if (res.ok) {
         setCategoryToDelete(null);
+        toast.success(isRtl ? 'تم حذف القسم بنجاح' : 'Category deleted successfully');
         await fetchData();
       } else {
         const d = await res.json();
-        alert(d.message || 'Failed to delete');
+        toast.error(d.message || (isRtl ? 'تعذر حذف القسم' : 'Failed to delete'));
       }
     } catch (err) {
       console.error(err);
-      alert('Error deleting category');
+      toast.error(isRtl ? 'حدث خطأ أثناء حذف القسم' : 'Error deleting category');
     } finally {
       setActionLoading(false);
     }
@@ -1257,14 +1282,13 @@ export default function AdminCategoriesPage() {
           </div>
         }
       >
-        <form id="categoryForm" onSubmit={handleSubmitCategory} className="category-modal-form">
+        <form id="categoryForm" noValidate onSubmit={handleSubmitCategory} className="category-modal-form">
           {/* Row 1: Name AR & Name EN */}
           <div className="form-row-2">
             <div className="form-group">
               <label>{isRtl ? 'اسم القسم بالعربية *' : 'Category Name (Arabic) *'}</label>
               <input
                 type="text"
-                required
                 placeholder={isRtl ? 'مثال: أجهزة التوجيه والراوتر' : 'e.g. Routers'}
                 value={formData.name_ar}
                 onChange={(e) => setFormData({ ...formData, name_ar: e.target.value })}
@@ -1274,7 +1298,6 @@ export default function AdminCategoriesPage() {
               <label>{isRtl ? 'اسم القسم بالإنجليزية *' : 'Category Name (English) *'}</label>
               <input
                 type="text"
-                required
                 placeholder={isRtl ? 'مثال: Routers & WiFi' : 'e.g. Routers & WiFi'}
                 value={formData.name_en}
                 onChange={handleNameEnChange}
@@ -1288,7 +1311,6 @@ export default function AdminCategoriesPage() {
               <label>{isRtl ? 'الرابط الدائم (Slug) *' : 'Slug *'}</label>
               <input
                 type="text"
-                required
                 placeholder="e.g. routers-wifi"
                 value={formData.slug}
                 onChange={(e) => setFormData({ ...formData, slug: e.target.value })}

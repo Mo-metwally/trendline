@@ -10,6 +10,7 @@ import {
   AdminHeader,
   CustomSelect,
   OptionIconRenderer,
+  useToast,
 } from '@/src/components/adminComponents';
 import {
   FaFolderTree,
@@ -33,6 +34,7 @@ import './AddCategory.scss';
 export default function AddCategoryPage() {
   const router = useRouter();
   const { data: session, status } = useSession();
+  const toast = useToast();
   const [adminUser, setAdminUser] = useState(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [lang, setLang] = useState('ar');
@@ -242,7 +244,10 @@ export default function AddCategoryPage() {
   const handleCreateNewTag = async (e) => {
     e.preventDefault();
     if (!newTagAr.trim() || !newTagEn.trim()) {
-      alert(isRtl ? 'يرجى إدخال اسم الوسم بالعربية والإنجليزية' : 'Please provide both Arabic & English tag names');
+      toast.warning(
+        isRtl ? 'يرجى إدخال اسم الوسم بالعربية والإنجليزية' : 'Please provide both Arabic & English tag names',
+        isRtl ? 'بيانات الوسم مطلوبة' : 'Missing Tag Fields'
+      );
       return;
     }
 
@@ -268,21 +273,21 @@ export default function AddCategoryPage() {
       if (!res.ok) throw new Error(data.message || 'Failed to create tag');
 
       const createdTag = data.data;
-      // Add to available tags if not already there
       setAvailableTags((prev) => {
         if (prev.some((t) => t.id === createdTag.id)) return prev;
         return [createdTag, ...prev];
       });
 
-      // Automatically select the newly created tag
       setSelectedTagIds((prev) => [...prev, createdTag.id]);
-
-      // Reset tag inputs
       setNewTagAr('');
       setNewTagEn('');
+      toast.success(
+        isRtl ? `تم إضافة الوسم #${createdTag.name_ar} بنجاح` : `Tag #${createdTag.name_en} created`,
+        isRtl ? 'إضافة وسم' : 'Tag Added'
+      );
     } catch (err) {
       console.error(err);
-      alert(err.message || 'Error creating tag');
+      toast.error(err.message || (isRtl ? 'حدث خطأ أثناء إنشاء الوسم' : 'Error creating tag'));
     } finally {
       setTagCreating(false);
     }
@@ -362,18 +367,69 @@ export default function AddCategoryPage() {
     });
   };
 
-  // Submit Category
+  const focusCatField = (fieldId) => {
+    if (typeof document !== 'undefined') {
+      const el = document.getElementById(fieldId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => el.focus?.(), 180);
+      }
+    }
+  };
+
+  // Submit Category (All Required Fields Validated with Toast Notifications)
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!nameAr.trim() || !nameEn.trim() || !slug.trim()) {
-      alert(isRtl ? 'يرجى استكمال البيانات الأساسية للقسم (الاسم بالعربية والإنجليزية والرابط)' : 'Please fill all basic category fields');
+    if (!nameAr.trim()) {
+      toast.error(
+        isRtl ? 'يرجى إدخال اسم القسم بالعربية' : 'Please enter the Arabic category name',
+        isRtl ? 'حقل مطلوب' : 'Required Field'
+      );
+      focusCatField('cat_add_name_ar');
+      return;
+    }
+
+    if (!nameEn.trim()) {
+      toast.error(
+        isRtl ? 'يرجى إدخال اسم القسم بالإنجليزية' : 'Please enter the English category name',
+        isRtl ? 'حقل مطلوب' : 'Required Field'
+      );
+      focusCatField('cat_add_name_en');
+      return;
+    }
+
+    if (!slug.trim()) {
+      toast.error(
+        isRtl ? 'يرجى إدخال الرابط الدائم الفريد للقسم (Slug)' : 'Please enter the category URL Slug',
+        isRtl ? 'حقل مطلوب' : 'Required Field'
+      );
+      focusCatField('cat_add_slug');
       return;
     }
 
     if (isSubcategory && !parentId) {
-      alert(isRtl ? 'يرجى اختيار القسم الأب الذي يتبعه هذا القسم الفرعي' : 'Please select the parent category');
+      toast.error(
+        isRtl ? 'يرجى اختيار القسم الرئيسي الأب الذي يتبعه هذا القسم الفرعي' : 'Please select the parent category',
+        isRtl ? 'القسم الأب مطلوب' : 'Parent Category Required'
+      );
+      focusCatField('cat_add_parent_picker');
       return;
+    }
+
+    if (!isSubcategory && hasInlineSubcategories) {
+      const partialRowIndex = inlineSubcategories.findIndex(
+        (s) => (s.name_ar.trim() && !s.name_en.trim()) || (!s.name_ar.trim() && s.name_en.trim())
+      );
+      if (partialRowIndex !== -1) {
+        toast.warning(
+          isRtl
+            ? `يرجى استكمال الاسم بالعربية والإنجليزية للفرع رقم #${partialRowIndex + 1}`
+            : `Please provide both Arabic and English names for subcategory row #${partialRowIndex + 1}`,
+          isRtl ? 'بيانات فرع ناقصة' : 'Incomplete Subcategory'
+        );
+        return;
+      }
     }
 
     try {
@@ -416,11 +472,17 @@ export default function AddCategoryPage() {
         throw new Error(data.message || 'Failed to save category');
       }
 
-      // Success redirect
+      toast.success(
+        isRtl ? 'تم حفظ ونشر القسم بنجاح!' : 'Category created successfully!',
+        isRtl ? 'إضافة قسم' : 'Category Created'
+      );
       router.push('/admin/categories');
     } catch (err) {
       console.error(err);
-      alert(err.message || 'Error occurred while saving category');
+      toast.error(
+        err.message || (isRtl ? 'حدث خطأ أثناء حفظ القسم' : 'Error occurred while saving category'),
+        isRtl ? 'خطأ في الحفظ' : 'Save Error'
+      );
     } finally {
       setSaving(false);
     }
@@ -494,7 +556,7 @@ export default function AddCategoryPage() {
           </div>
 
           {/* Form */}
-          <form id="categoryMainForm" onSubmit={handleSubmit} className="category-form-grid">
+          <form id="categoryMainForm" noValidate onSubmit={handleSubmit} className="category-form-grid">
             {/* Left Column: Core Data, Rule Tags & Subcategories */}
             <div className="form-left-col">
               {/* Card 1: Basic Information */}
@@ -523,8 +585,8 @@ export default function AddCategoryPage() {
                       {isRtl ? 'اسم القسم بالعربية' : 'Category Name (Arabic)'} <span className="required-star">*</span>
                     </label>
                     <input
+                      id="cat_add_name_ar"
                       type="text"
-                      required
                       placeholder={isRtl ? 'مثال: أجهزة الراوتر والشبكات' : 'e.g. Networking & Routers'}
                       value={nameAr}
                       onChange={(e) => setNameAr(e.target.value)}
@@ -536,8 +598,8 @@ export default function AddCategoryPage() {
                       {isRtl ? 'اسم القسم بالإنجليزية' : 'Category Name (English)'} <span className="required-star">*</span>
                     </label>
                     <input
+                      id="cat_add_name_en"
                       type="text"
-                      required
                       placeholder="e.g. Networking & Routers"
                       value={nameEn}
                       onChange={handleNameEnChange}
@@ -562,8 +624,8 @@ export default function AddCategoryPage() {
                     </label>
                   </div>
                   <input
+                    id="cat_add_slug"
                     type="text"
-                    required
                     value={slug}
                     onChange={(e) => {
                       setAutoSlug(false);
@@ -1239,7 +1301,7 @@ export default function AddCategoryPage() {
 
                 {/* Subcategory Configuration & Realtime Visual Path */}
                 {isSubcategory && (
-                  <div className="parent-picker-wrapper">
+                  <div id="cat_add_parent_picker" className="parent-picker-wrapper">
                     <div className="parent-select-header">
                       <label>
                         {isRtl ? 'اختر القسم الأب (Parent Category)' : 'Select Parent Category'} <span className="required-star">*</span>
