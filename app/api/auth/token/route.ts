@@ -8,8 +8,7 @@ export async function GET(request: Request) {
     await connection();
     const session = await getServerSession(authOptions);
 
-    if (!session || !session.user) {
-      // In development fallback, if user just logged in or cookie was set
+    if (!session || !session.user || !(session.user as any).session_id) {
       return NextResponse.json(
         { success: false, message: 'No active session found' },
         { status: 401 }
@@ -21,13 +20,14 @@ export async function GET(request: Request) {
       'super_secure_trendline_jwt_secret_key_2026_change_in_production';
 
     let backendToken = (session.user as any).backendToken || (session.user as any).token;
+    const sessionId = (session.user as any).session_id;
 
-    // Verify existing backendToken; if missing or expired, issue a fresh one for the active session
+    // Verify existing backendToken; if missing or expired, issue a fresh one with the active session_id
     let isValidBackendToken = false;
     if (backendToken && typeof backendToken === 'string') {
       try {
-        jwt.verify(backendToken, jwtSecret);
-        isValidBackendToken = true;
+        const verified = jwt.verify(backendToken, jwtSecret) as any;
+        isValidBackendToken = Boolean(verified?.session_id && verified.session_id === sessionId);
       } catch {
         isValidBackendToken = false;
       }
@@ -36,14 +36,29 @@ export async function GET(request: Request) {
     if (!isValidBackendToken) {
       backendToken = jwt.sign(
         {
-          id: (session.user as any).id || 1,
-          email: session.user.email || 'ahmed.sayed@trendlineeg.com',
-          role: (session.user as any).role || 'super_admin',
+          id: (session.user as any).id,
+          email: session.user.email,
+          role: (session.user as any).role,
+          session_id: sessionId,
         },
         jwtSecret,
         {
           expiresIn: (process.env.JWT_EXPIRE_TIME || '30d') as any,
         }
+      );
+    }
+
+    // Verify against DB via /api/v1/auth/me so stale/dropped DB sessions are rejected
+    const verifyUrl = new URL('/api/v1/auth/me', request.url);
+    const verifyRes = await fetch(verifyUrl.toString(), {
+      headers: { Authorization: `Bearer ${backendToken}` },
+      cache: 'no-store',
+    });
+
+    if (!verifyRes.ok) {
+      return NextResponse.json(
+        { success: false, message: 'Session invalidated or expired' },
+        { status: 401 }
       );
     }
 

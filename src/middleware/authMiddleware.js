@@ -49,21 +49,27 @@ const authMiddleware = async (req, res, next) => {
 
     try {
       const decoded = jwt.verify(cleaned, jwtSecret);
+      if (!decoded || !decoded.session_id) {
+        lastJwtError = new Error('Token missing session_id');
+        continue;
+      }
+
       const admin = decoded.id
         ? await AdminUser.findByPk(decoded.id, {
-            attributes: ['id', 'full_name', 'email', 'role', 'preferred_lang', 'is_active'],
+            attributes: ['id', 'full_name', 'email', 'role', 'preferred_lang', 'is_active', 'session_id'],
           })
         : decoded.email
         ? await AdminUser.findOne({
             where: { email: String(decoded.email).toLowerCase().trim() },
-            attributes: ['id', 'full_name', 'email', 'role', 'preferred_lang', 'is_active'],
+            attributes: ['id', 'full_name', 'email', 'role', 'preferred_lang', 'is_active', 'session_id'],
           })
         : null;
 
-      if (admin && admin.is_active) {
+      if (admin && admin.is_active && admin.session_id && String(admin.session_id) === String(decoded.session_id)) {
         req.user = admin;
         return next();
       }
+      lastJwtError = new Error('Session expired or invalidated');
     } catch (err) {
       lastJwtError = err;
     }
@@ -81,24 +87,30 @@ const authMiddleware = async (req, res, next) => {
         secret: nextAuthSecret,
       });
 
-      if (decodedSession && (decodedSession.id || decodedSession.email)) {
+      if (decodedSession && decodedSession.session_id && (decodedSession.id || decodedSession.email)) {
         let admin = null;
         if (decodedSession.id) {
           admin = await AdminUser.findByPk(decodedSession.id, {
-            attributes: ['id', 'full_name', 'email', 'role', 'preferred_lang', 'is_active'],
+            attributes: ['id', 'full_name', 'email', 'role', 'preferred_lang', 'is_active', 'session_id'],
           });
         }
         if (!admin && decodedSession.email) {
           admin = await AdminUser.findOne({
             where: { email: String(decodedSession.email).toLowerCase().trim() },
-            attributes: ['id', 'full_name', 'email', 'role', 'preferred_lang', 'is_active'],
+            attributes: ['id', 'full_name', 'email', 'role', 'preferred_lang', 'is_active', 'session_id'],
           });
         }
 
-        if (admin && admin.is_active) {
+        if (
+          admin &&
+          admin.is_active &&
+          admin.session_id &&
+          String(admin.session_id) === String(decodedSession.session_id)
+        ) {
           req.user = admin;
           return next();
         }
+        lastJwtError = lastJwtError || new Error('Session expired or invalidated');
       }
     } catch (sessionErr) {
       lastJwtError = lastJwtError || sessionErr;

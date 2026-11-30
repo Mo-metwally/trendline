@@ -148,6 +148,16 @@ const STATUS_EMAIL_THEMES = {
     intro: 'تم تسجيل إرجاع الشحنة الخاصة بطلبك إلى المستودع. للاستفسار يرجى التواصل مع خدمة العملاء.',
     stepIndex: 0,
   },
+  return_requested: {
+    badgeText: 'طلب مرتجع (قيد المراجعة)',
+    badgeBg: '#fef3c7',
+    badgeColor: '#b45309',
+    accentColor: '#d97706',
+    subjectPrefix: 'تم تسجيل طلب مرتجع لطلبك',
+    headline: 'تم تحويل الطلب إلى طلب مرتجع (RMA)',
+    intro: 'تم تسجيل طلب المرتجع الخاص بك بنجاح وجارٍ مراجعته من فريق خدمة العملاء والمستودع. سنوافيك بالتحديثات عبر البريد الإلكتروني.',
+    stepIndex: 0,
+  },
 };
 
 function buildOrderReceiptEmailHtml(order, items = [], statusKey = 'new', extraInfo = {}) {
@@ -506,6 +516,114 @@ class EmailService {
       from: `"TrendLine eg | ترندلاين" <${senderEmail}>`,
       to: toEmail,
       subject: `${theme.subjectPrefix} #${orderCode} | TrendLine eg`,
+      html,
+    });
+  }
+
+  /**
+   * Send RMA Return Status Update Email to Customer
+   */
+  static async sendRmaStatusEmail(rma, order, newRmaStatus = 'requested', extraNotes = '') {
+    const toEmail = order?.customer_email ? String(order.customer_email).trim() : '';
+    if (!toEmail) return { success: false, skipped: true };
+
+    const RMA_EMAIL_MAP = {
+      requested: {
+        badge: 'طلب مرتجع جديد',
+        bg: '#fef3c7',
+        color: '#b45309',
+        subject: 'تم استلام طلب المرتجع الخاص بك',
+        headline: 'طلب المرتجع الخاص بك قيد المراجعة',
+        body: 'تم تسجيل طلب المرتجع في نظامنا بنجاح، وسيقوم فريقنا بمراجعته والتواصل معك في أقرب وقت.',
+      },
+      approved: {
+        badge: 'تمت الموافقة على المرتجع',
+        bg: '#dbeafe',
+        color: '#1d4ed8',
+        subject: 'تمت الموافقة على طلب المرتجع',
+        headline: 'تمت الموافقة على طلب الاسترجاع!',
+        body: 'تم اعتماد طلب الاسترجاع الخاص بك، وجارٍ التنسيق لاستلام الشحنة وإعادتها إلى مستودعات ترندلاين.',
+      },
+      rejected: {
+        badge: 'طلب المرتجع مرفوض',
+        bg: '#fee2e2',
+        color: '#b91c1c',
+        subject: 'تحديث بخصوص طلب المرتجع',
+        headline: 'نعتذر، لم يتم قبول طلب المرتجع',
+        body: 'بعد مراجعة طلب الاسترجاع، تعذر قبول الطلب وفقاً لسياسة الاسترجاع. يمكنك التواصل مع خدمة العملاء لمزيد من التفاصيل.',
+      },
+      received_in_warehouse: {
+        badge: 'تم الاستلام بالمستودع',
+        bg: '#e0f2fe',
+        color: '#0369a1',
+        subject: 'وصلت شحنة المرتجع إلى مستودعاتنا',
+        headline: 'تم استلام المرتجع في مستودع ترندلاين',
+        body: 'وصلت الشحنة المرتجعة إلى مستودعاتنا وجارٍ حالياً تحويلها لفريق فحص الجودة (QC).',
+      },
+      inspected: {
+        badge: 'تم فحص الجودة (QC)',
+        bg: '#ede9fe',
+        color: '#6d28d9',
+        subject: 'تم الانتهاء من فحص المرتجع',
+        headline: 'تم فحص المنتجات المرتجعة بنجاح',
+        body: 'أتم فريق الجودة فحص المنتجات المرتجعة، وجارٍ الآن استكمال إجراءات التسوية المالية ورد المبلغ.',
+      },
+      refunded: {
+        badge: 'تم رد المبلغ بنجاح',
+        bg: '#dcfce7',
+        color: '#15803d',
+        subject: 'تم تحويل المبلغ المسترد لحسابك',
+        headline: 'تم رد مبلغ المرتجع بنجاح!',
+        body: 'تمت تسوية المرتجع وتحويل المبلغ المستحق عبر وسيلة الاسترداد المختارة.',
+      },
+    };
+
+    const meta = RMA_EMAIL_MAP[newRmaStatus] || RMA_EMAIL_MAP.requested;
+    const senderEmail = process.env.USER_EMAIL || 'trendLine@trenline.com';
+    const orderCode = escapeHtml(order.order_number || order.id);
+    const rmaCode = escapeHtml(rma.rma_number || rma.id);
+    const customerName = escapeHtml(order.customer_name || 'عميلنا العزيز');
+    const refundAmount = Number(rma.refund_amount || 0).toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    const notesText = extraNotes || rma.admin_inspection_notes || '';
+
+    const html = `
+      <div dir="rtl" style="font-family: 'Segoe UI', Tahoma, Arial, sans-serif; background-color: #f4f7fb; padding: 28px 14px; color: #0f172a;">
+        <div style="max-width: 600px; margin: auto; background: #ffffff; border-radius: 16px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);">
+          <div style="background: linear-gradient(135deg, #0057C2 0%, #00367a 100%); padding: 22px 26px; color: #ffffff;">
+            <div style="font-size: 20px; font-weight: 900;">TrendLine eg | ترندلاين</div>
+            <div style="font-size: 12px; color: #dbeafe; margin-top: 4px;">تحديث حالة طلب الاسترجاع (${rmaCode})</div>
+          </div>
+          <div style="padding: 24px 26px;">
+            <span style="display: inline-block; background: ${meta.bg}; color: ${meta.color}; font-size: 12px; font-weight: 800; padding: 5px 14px; border-radius: 999px; margin-bottom: 12px;">
+              ${meta.badge}
+            </span>
+            <h2 style="margin: 0 0 8px; font-size: 19px; color: #0f172a;">أهلاً ${customerName}،</h2>
+            <h3 style="margin: 0 0 10px; font-size: 16px; color: #1e3a8a;">${meta.headline}</h3>
+            <p style="margin: 0 0 18px; font-size: 14px; line-height: 1.7; color: #334155;">${meta.body}</p>
+
+            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; font-size: 13px; line-height: 1.8;">
+              <div><strong>رقم المرتجع (RMA):</strong> ${rmaCode}</div>
+              <div><strong>رقم الطلب الأصلي:</strong> #${orderCode}</div>
+              <div><strong>قيمة الاسترداد المقدرة:</strong> ${refundAmount} ج.م</div>
+              ${notesText ? `<div><strong>ملاحظات الفريق:</strong> ${escapeHtml(notesText)}</div>` : ''}
+            </div>
+
+            <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 22px 0;" />
+            <p style="margin: 0; font-size: 12px; color: #64748b; text-align: center;">
+              TrendLine eg &copy; 2026 — لأي استفسار تواصل معنا على واتساب: 201281717577+
+            </p>
+          </div>
+        </div>
+      </div>
+    `;
+
+    return sendMailWithFallback({
+      from: `"TrendLine eg | ترندلاين" <${senderEmail}>`,
+      to: toEmail,
+      subject: `${meta.subject} (${rmaCode}) — طلب #${orderCode} | TrendLine eg`,
       html,
     });
   }

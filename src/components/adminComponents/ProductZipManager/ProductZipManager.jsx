@@ -77,6 +77,42 @@ export function toCSVRow(arr) {
     .join(',');
 }
 
+function fileToDataUrl(fileOrBlob) {
+  return new Promise((resolve) => {
+    try {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(fileOrBlob);
+    } catch {
+      resolve('');
+    }
+  });
+}
+
+function normalizeSpecsToArray(rawSpecs) {
+  if (!rawSpecs) return [];
+  if (Array.isArray(rawSpecs)) {
+    return rawSpecs.filter((s) => s && (s.key_ar || s.key_en || s.key || s.value_ar || s.value));
+  }
+  if (typeof rawSpecs === 'object') {
+    if (Array.isArray(rawSpecs.items)) {
+      return rawSpecs.items.filter((s) => s && (s.key_ar || s.key_en || s.key || s.value_ar || s.value));
+    }
+    return Object.entries(rawSpecs)
+      .filter(([k, v]) => k !== 'media_videos' && k !== 'items' && v !== null && v !== undefined && typeof v !== 'object')
+      .map(([k, v]) => ({
+        key_ar: String(k),
+        key_en: String(k),
+        value_ar: String(v),
+        value_en: String(v),
+        key: String(k),
+        value: String(v),
+      }));
+  }
+  return [];
+}
+
 const MIME_BY_EXT = {
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
@@ -510,6 +546,27 @@ export default function ProductZipManager({
         });
       });
 
+      // Parse optional full-fidelity backup JSON if exported from TrendLine
+      let fullBackupByFolder = {};
+      let fullBackupById = {};
+      const fullJsonEntry = Object.values(zip.files).find(
+        (f) => !f.dir && f.name.toLowerCase().endsWith('products_full.json') && !f.name.includes('__MACOSX')
+      );
+      if (fullJsonEntry) {
+        try {
+          const rawJsonText = await fullJsonEntry.async('string');
+          const parsedBackup = JSON.parse(rawJsonText);
+          if (Array.isArray(parsedBackup)) {
+            parsedBackup.forEach((entry) => {
+              if (entry?.folder_number) fullBackupByFolder[String(entry.folder_number)] = entry;
+              if (entry?.id) fullBackupById[String(entry.id)] = entry;
+            });
+          }
+        } catch (e) {
+          console.warn('Could not parse products_full.json:', e);
+        }
+      }
+
       // Parse CSV
       const csvText = await csvEntry.async('string');
       const rows = parseCSV(csvText);
@@ -561,6 +618,16 @@ export default function ProductZipManager({
       const shortDescEnIdx = getColIndex('short_desc_en', 'الوصف المختصر بالإنجليزي');
       const descArIdx = getColIndex('description_ar', 'الوصف بالعربي', 'الوصف الكامل', 'الوصف');
       const descEnIdx = getColIndex('description_en', 'الوصف بالإنجليزي');
+      const slugIdx = getColIndex('slug', 'الرابط');
+      const brandEnIdx = getColIndex('brand_en');
+      const subCatsEnIdx = getColIndex('subcategories_en');
+      const saleEndsIdx = getColIndex('sale_ends_at');
+      const lowStockIdx = getColIndex('low_stock_threshold');
+      const isActiveIdx = getColIndex('is_active');
+      const isFeaturedIdx = getColIndex('is_featured');
+      const tagsIdx = getColIndex('tags', 'الوسوم');
+      const ratingAvgIdx = getColIndex('rating_avg');
+      const reviewsCountIdx = getColIndex('reviews_count');
       const legacyImgIdx = getColIndex('image', 'الصورة', 'image_url');
 
       // Detect dynamic extra spec columns (spec_1_ar, spec_1_en, spec_1, ...)
@@ -624,7 +691,56 @@ export default function ProductZipManager({
           ar: row[dc.arIdx]?.trim() || '',
           en: dc.enIdx !== -1 ? row[dc.enIdx]?.trim() || '' : '',
         }));
-        const specifications = parseSimplifiedSpecs(specsArRaw, specsEnRaw, dynPairs);
+
+        const fullBackup =
+          fullBackupByFolder[folderNum] || (customId ? fullBackupById[customId] : null) || null;
+
+        let specifications = parseSimplifiedSpecs(specsArRaw, specsEnRaw, dynPairs);
+        if (specifications.length === 0 && fullBackup?.specifications) {
+          specifications = normalizeSpecsToArray(fullBackup.specifications);
+        }
+
+        const slug = (slugIdx !== -1 ? row[slugIdx]?.trim() : '') || fullBackup?.slug || '';
+        const brand_name_en =
+          (brandEnIdx !== -1 ? row[brandEnIdx]?.trim() : '') || fullBackup?.brand?.name_en || '';
+        const subCatsEnRaw = subCatsEnIdx !== -1 ? row[subCatsEnIdx]?.trim() : '';
+        const subcategory_names_en = subCatsEnRaw
+          ? subCatsEnRaw.split(/[|،;,]+/).map((s) => s.trim()).filter(Boolean)
+          : Array.isArray(fullBackup?.subcategory_names_en)
+          ? fullBackup.subcategory_names_en
+          : [];
+        const sale_ends_at =
+          (saleEndsIdx !== -1 ? row[saleEndsIdx]?.trim() : '') || fullBackup?.sale_ends_at || null;
+        const low_stock_threshold =
+          lowStockIdx !== -1 && row[lowStockIdx]?.trim()
+            ? parseInt(row[lowStockIdx].trim(), 10)
+            : fullBackup?.low_stock_threshold ?? 5;
+        const is_active =
+          isActiveIdx !== -1 && row[isActiveIdx]?.trim()
+            ? row[isActiveIdx].trim().toLowerCase() !== 'false'
+            : fullBackup?.is_active !== undefined
+            ? !!fullBackup.is_active
+            : true;
+        const is_featured =
+          isFeaturedIdx !== -1 && row[isFeaturedIdx]?.trim()
+            ? row[isFeaturedIdx].trim().toLowerCase() === 'true'
+            : !!fullBackup?.is_featured;
+        const tagsRaw = tagsIdx !== -1 ? row[tagsIdx]?.trim() : '';
+        const tags = Array.isArray(fullBackup?.tags) && fullBackup.tags.length > 0
+          ? fullBackup.tags
+          : tagsRaw
+          ? tagsRaw.split(/[|،;,]+/).map((t) => t.trim()).filter(Boolean)
+          : [];
+        const rating_avg =
+          ratingAvgIdx !== -1 && row[ratingAvgIdx]?.trim()
+            ? row[ratingAvgIdx].trim()
+            : fullBackup?.rating_avg;
+        const reviews_count =
+          reviewsCountIdx !== -1 && row[reviewsCountIdx]?.trim()
+            ? row[reviewsCountIdx].trim()
+            : fullBackup?.reviews_count;
+        const showcase_tabs = fullBackup?.showcase_tabs || null;
+        const reviews = Array.isArray(fullBackup?.reviews) ? fullBackup.reviews : [];
 
         // Gather media files from images/<folderNum>/ (C1, C2, C3...)
         let folderMediaEntries = numberedFoldersMap[folderNum] || [];
@@ -667,11 +783,12 @@ export default function ProductZipManager({
                 resolutionBadge: formatted.resolutionBadge,
               });
             } else {
+              const safeDataUrl = (await fileToDataUrl(formatted.file)) || formatted.previewUrl;
               processedImages.push({
                 file: formatted.file,
                 originalName: mediaObj.fileName,
                 formattedName: formatted.formattedName,
-                previewUrl: formatted.previewUrl,
+                previewUrl: safeDataUrl,
                 savingsPercent: formatted.savingsPercent,
                 formattedSize: formatted.formattedSize,
               });
@@ -704,7 +821,6 @@ export default function ProductZipManager({
         const hasNameEn = Boolean(name_en);
         const hasParentCategory = Boolean(parent_category_name);
         const hasSubcategories = subcategory_names.length > 0;
-        const hasSpecs = specifications.length > 0;
         const hasCoverMedia = processedImages.length > 0;
 
         const rowValidationErrors = [
@@ -712,13 +828,11 @@ export default function ProductZipManager({
           !hasNameEn ? (isRtl ? 'الاسم بالإنجليزي مطلوب' : 'English name required') : null,
           !hasValidPrice ? (isRtl ? 'السعر الأساسي مطلوب' : 'Valid price required') : null,
           !hasParentCategory ? (isRtl ? 'القسم الرئيسي مطلوب' : 'Parent category required') : null,
-          !hasSubcategories ? (isRtl ? 'الأقسام الفرعية مطلوبة' : 'Subcategories required') : null,
-          !hasSpecs ? (isRtl ? 'المواصفات الفنية مطلوبة' : 'Technical specs required') : null,
           ...mediaErrors,
         ].filter(Boolean);
 
         const isValid =
-          hasNameAr && hasNameEn && hasValidPrice && hasParentCategory && hasSubcategories && hasSpecs && mediaErrors.length === 0;
+          hasNameAr && hasNameEn && hasValidPrice && hasParentCategory && mediaErrors.length === 0;
 
         const savingsPct =
           totalOriginalBytes > 0 && totalOriginalBytes > totalFormattedBytes
@@ -746,7 +860,22 @@ export default function ProductZipManager({
           short_desc_en,
           description_ar,
           description_en,
-          specifications,
+          slug,
+          brand_name_en,
+          subcategory_names_en,
+          sale_ends_at,
+          low_stock_threshold,
+          is_active,
+          is_featured,
+          tags,
+          rating_avg,
+          reviews_count,
+          showcase_tabs,
+          reviews,
+          specifications:
+            specifications.length > 0
+              ? specifications
+              : fullBackup?.specifications || [],
           processedImages,
           processedVideos,
           imageFound: hasCoverMedia,
@@ -852,16 +981,23 @@ export default function ProductZipManager({
 
         payloadProducts.push({
           id: p.id || undefined,
+          slug: p.slug || undefined,
           name_ar: p.name_ar,
           name_en: p.name_en,
           parent_category_name: p.parent_category_name,
           parent_category_en: p.parent_category_en || undefined,
           subcategory_names: p.subcategory_names,
+          subcategory_names_en: p.subcategory_names_en,
           brand_name: p.brand_name,
+          brand_name_en: p.brand_name_en || undefined,
           original_price: p.original_price,
           sale_price: p.sale_price,
+          sale_ends_at: p.sale_ends_at || undefined,
           cost_price: p.cost_price,
           stock_quantity: p.stock_quantity,
+          low_stock_threshold: p.low_stock_threshold,
+          is_active: p.is_active,
+          is_featured: p.is_featured,
           sku: p.sku || undefined,
           barcode: p.barcode || undefined,
           short_desc_ar: p.short_desc_ar,
@@ -869,6 +1005,11 @@ export default function ProductZipManager({
           description_ar: p.description_ar,
           description_en: p.description_en,
           specifications: p.specifications,
+          showcase_tabs: p.showcase_tabs || undefined,
+          tags: p.tags || [],
+          rating_avg: p.rating_avg,
+          reviews_count: p.reviews_count,
+          reviews: p.reviews || [],
           image_urls: uploadedImageUrls,
           video_urls: uploadedVideoUrls,
         });
@@ -964,24 +1105,36 @@ export default function ProductZipManager({
         'name_ar',
         'name_en',
         'parent_category',
+        'parent_category_en',
         'subcategories',
+        'subcategories_en',
         'brand',
+        'brand_en',
         'original_price',
         'sale_price',
+        'sale_ends_at',
         'cost_price',
         'stock_quantity',
+        'low_stock_threshold',
+        'is_active',
+        'is_featured',
+        'tags',
         'specs_ar',
         'specs_en',
         'short_desc_ar',
         'short_desc_en',
         'description_ar',
         'description_en',
+        'slug',
         'sku',
         'barcode',
+        'rating_avg',
+        'reviews_count',
         'id',
       ];
 
       const csvRows = [];
+      const fullBackupList = [];
 
       for (let i = 0; i < exportList.length; i++) {
         const prod = exportList[i];
@@ -990,7 +1143,7 @@ export default function ProductZipManager({
         const pct = Math.round(25 + ((i + 1) / exportList.length) * 60);
         setExportProgress({
           message: isRtl
-            ? `تجهيز مجلد الصور images/${folderNum} (${i + 1}/${exportList.length})...`
+            ? `تجهيز مجلد الصور والبيانات images/${folderNum} (${i + 1}/${exportList.length})...`
             : `Packaging images/${folderNum} (${i + 1}/${exportList.length})...`,
           percentage: pct,
         });
@@ -1015,15 +1168,35 @@ export default function ProductZipManager({
           } catch (e) {}
         }
 
+        // Also export product videos into the same numbered folder
+        const prodVideos = Array.isArray(prod.video_urls) ? prod.video_urls : [];
+        for (const vidUrl of prodVideos) {
+          const urlStr = typeof vidUrl === 'string' ? vidUrl : vidUrl?.url || '';
+          if (!urlStr) continue;
+          try {
+            const vidRes = await fetch(urlStr);
+            if (vidRes.ok) {
+              const vBlob = await vidRes.blob();
+              const vExt = urlStr.split('.').pop().split('?')[0] || 'mp4';
+              prodFolder.file(`C${cCounter}.${vExt}`, vBlob);
+              cCounter += 1;
+            }
+          } catch (e) {}
+        }
+
         const prodCats = prod.categories || [];
         const rootCat = prodCats.find((c) => !c.parent_id) || prodCats[0];
         const subCats = prodCats.filter((c) => c.parent_id);
         const subCatsText =
           subCats.length > 0
             ? subCats.map((c) => c.name_ar).join(' | ')
-            : rootCat?.name_ar || '';
+            : '';
+        const subCatsEnText =
+          subCats.length > 0
+            ? subCats.map((c) => c.name_en || c.name_ar).join(' | ')
+            : '';
 
-        const specsArr = Array.isArray(prod.specifications) ? prod.specifications : [];
+        const specsArr = normalizeSpecsToArray(prod.specifications);
         const specsArStr = specsArr
           .map((s) => `${s.key_ar || s.key || ''}: ${s.value_ar || s.value || ''}`)
           .filter((s) => s !== ': ')
@@ -1033,31 +1206,79 @@ export default function ProductZipManager({
           .filter((s) => s !== ': ')
           .join(' | ');
 
+        const tagsArr = Array.isArray(prod.tags) ? prod.tags : [];
+        const tagsStr = tagsArr.map((t) => t.name_ar || t.name_en).filter(Boolean).join(' | ');
+
+        fullBackupList.push({
+          folder_number: folderNum,
+          id: prod.id,
+          slug: prod.slug,
+          sku: prod.sku,
+          barcode: prod.barcode,
+          name_ar: prod.name_ar,
+          name_en: prod.name_en,
+          short_desc_ar: prod.short_desc_ar,
+          short_desc_en: prod.short_desc_en,
+          description_ar: prod.description_ar,
+          description_en: prod.description_en,
+          original_price: prod.original_price,
+          sale_price: prod.sale_price,
+          sale_ends_at: prod.sale_ends_at,
+          cost_price: prod.cost_price,
+          stock_quantity: prod.stock_quantity,
+          low_stock_threshold: prod.low_stock_threshold,
+          is_active: prod.is_active,
+          is_featured: prod.is_featured,
+          rating_avg: prod.rating_avg,
+          reviews_count: prod.reviews_count,
+          specifications: prod.specifications,
+          showcase_tabs: prod.showcase_tabs,
+          brand: prod.brand,
+          parent_category: rootCat?.name_ar || '',
+          parent_category_en: rootCat?.name_en || '',
+          subcategory_names: subCats.map((c) => c.name_ar),
+          subcategory_names_en: subCats.map((c) => c.name_en || c.name_ar),
+          tags: tagsArr,
+          reviews: Array.isArray(prod.reviews) ? prod.reviews : [],
+        });
+
         csvRows.push([
           folderNum,
           prod.name_ar || '',
           prod.name_en || '',
           rootCat?.name_ar || '',
+          rootCat?.name_en || '',
           subCatsText,
+          subCatsEnText,
           prod.brand?.name_ar || prod.brand?.name_en || '',
+          prod.brand?.name_en || prod.brand?.name_ar || '',
           prod.original_price,
           prod.sale_price || '',
+          prod.sale_ends_at || '',
           prod.cost_price || '0',
           prod.stock_quantity,
+          prod.low_stock_threshold ?? '5',
+          prod.is_active !== false ? 'true' : 'false',
+          prod.is_featured ? 'true' : 'false',
+          tagsStr,
           specsArStr,
           specsEnStr,
           prod.short_desc_ar || '',
           prod.short_desc_en || '',
           prod.description_ar || '',
           prod.description_en || '',
+          prod.slug || '',
           prod.sku || '',
           prod.barcode || '',
+          prod.rating_avg ?? '5.00',
+          prod.reviews_count ?? '0',
           prod.id || '',
         ]);
       }
 
       const csvContent = '\uFEFF' + [toCSVRow(csvHeaders), ...csvRows.map(toCSVRow)].join('\r\n');
       zip.file('products.csv', csvContent);
+      zip.file('products_full.json', JSON.stringify(fullBackupList, null, 2));
 
       setExportProgress({
         message: isRtl ? 'جاري ضغط ملف الـ ZIP النهائي...' : 'Compressing final ZIP archive...',

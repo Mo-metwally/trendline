@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { useRouter } from 'next/navigation';
+import { forceAdminLogout } from '@/src/utils/adminAuth';
 import './AdminHeader.scss';
 
 export default function AdminHeader({
@@ -12,31 +12,10 @@ export default function AdminHeader({
   isSidebarCollapsed = false,
   notificationCount = 3
 }) {
-  const router = useRouter();
   const isRtl = lang === 'ar';
 
   const handleLogout = async () => {
-    try {
-      // Clear client session cookies & localStorage tokens
-      document.cookie = 'token=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT;';
-      document.cookie = 'trendline_token=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT;';
-      document.cookie = 'next-auth.session-token=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT;';
-      document.cookie = '__Secure-next-auth.session-token=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT;';
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem('trendline_admin_token');
-        localStorage.removeItem('trendline_admin_user');
-      }
-      
-      // Call backend logout endpoint if available
-      try {
-        await fetch('/api/auth/logout', { method: 'POST' });
-      } catch {
-        // Ignore network error on logout
-      }
-    } finally {
-      router.push('/admin/login');
-      router.refresh();
-    }
+    await forceAdminLogout('/admin/login');
   };
 
   const getInitials = (name) => {

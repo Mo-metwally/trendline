@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const { Op } = require('sequelize');
 const { sequelize, Order, OrderItem, OrderTrackingLog, Product, Bundle, BundleItem, InventoryTransaction, FinancialTransaction, OrderReturn, OrderReturnItem, Coupon } = require('../models');
 const { generateOrderId } = require('../utils/idGenerator');
@@ -442,25 +443,101 @@ class OrderLifecycleService {
         }
       }
 
-      // D. RETURNED_TO_WAREHOUSE: Restock physical stock
+      // D. RETURNED_TO_WAREHOUSE: Restock physical stock (if shipped) or release reservation (if unshipped)
       if (newStatus === 'returned_to_warehouse') {
+        const wasDispatched = Boolean(order.shipped_at || ['shipped', 'delivered', 'delivery_failed'].includes(currentStatus));
         for (const item of order.items) {
           if (item.item_type === 'product' && item.product_id) {
             const product = await Product.findByPk(item.product_id, { transaction: t, lock: t.LOCK.UPDATE });
             const beforeStock = product.stock_quantity;
-            await product.increment('stock_quantity', { by: item.quantity, transaction: t });
+            if (wasDispatched) {
+              await product.increment('stock_quantity', { by: item.quantity, transaction: t });
+              await InventoryTransaction.create({
+                product_id: product.id,
+                transaction_type: 'FAILED_DELIVERY_RESTOCK',
+                quantity_change: item.quantity,
+                stock_before: beforeStock,
+                stock_after: beforeStock + item.quantity,
+                reference_type: 'order',
+                reference_id: order.id,
+                performed_by: adminUser ? adminUser.id : null,
+                notes: `Package returned to warehouse; restocked`,
+              }, { transaction: t });
+            } else if ((product.reserved_stock || 0) > 0) {
+              const releaseQty = Math.min(product.reserved_stock || 0, item.quantity);
+              if (releaseQty > 0) {
+                await product.decrement('reserved_stock', { by: releaseQty, transaction: t });
+                await InventoryTransaction.create({
+                  product_id: product.id,
+                  transaction_type: 'RELEASE_RESERVATION',
+                  quantity_change: -releaseQty,
+                  stock_before: beforeStock,
+                  stock_after: beforeStock,
+                  reference_type: 'order',
+                  reference_id: order.id,
+                  performed_by: adminUser ? adminUser.id : null,
+                  notes: `Unshipped order moved to returned; reservation released`,
+                }, { transaction: t });
+              }
+            }
+          }
+        }
+      }
 
-            await InventoryTransaction.create({
-              product_id: product.id,
-              transaction_type: 'FAILED_DELIVERY_RESTOCK',
-              quantity_change: item.quantity,
-              stock_before: beforeStock,
-              stock_after: beforeStock + item.quantity,
-              reference_type: 'order',
-              reference_id: order.id,
-              performed_by: adminUser ? adminUser.id : null,
-              notes: `Package returned to warehouse; restocked`,
-            }, { transaction: t });
+      // D2. RETURN_REQUESTED / RETURNED_TO_WAREHOUSE: Auto-create OrderReturn (RMA) if not exists
+      if (newStatus === 'return_requested' || newStatus === 'returned_to_warehouse') {
+        const existingRma = await OrderReturn.findOne({
+          where: { order_id: order.id },
+          transaction: t,
+        });
+
+        if (!existingRma) {
+          const returnableItems = [];
+          let estimatedRefund = 0;
+
+          for (const item of order.items || []) {
+            if (item.item_type === 'product' && item.product_id) {
+              const qty = Math.max(1, Number(item.quantity || 1));
+              estimatedRefund += Number(item.unit_price || 0) * qty;
+              returnableItems.push({
+                order_item_id: item.id,
+                product_id: item.product_id,
+                quantity_returned: qty,
+                item_condition: 'sealed',
+                restock_action: 'restock_available',
+              });
+            }
+          }
+
+          if (estimatedRefund <= 0) {
+            estimatedRefund = Number(order.total_amount || 0);
+          }
+
+          const rmaNum = `RMA-${Date.now().toString().slice(-4)}${crypto.randomInt(10, 99)}`;
+          const newRma = await OrderReturn.create(
+            {
+              rma_number: rmaNum,
+              order_id: order.id,
+              status: newStatus === 'returned_to_warehouse' ? 'received_in_warehouse' : 'requested',
+              return_reason:
+                extraData.notes_ar ||
+                extraData.internal_erp_note ||
+                'تم تحويل الطلب إلى طلب مرتجع من لوحة التحكم',
+              refund_method: order.payment_method === 'online_card' ? 'card_reversal' : 'instapay',
+              refund_amount: Number(estimatedRefund.toFixed(2)),
+              processed_by: adminUser ? adminUser.id : null,
+            },
+            { transaction: t }
+          );
+
+          for (const rItem of returnableItems) {
+            await OrderReturnItem.create(
+              {
+                rma_id: newRma.id,
+                ...rItem,
+              },
+              { transaction: t }
+            );
           }
         }
       }
@@ -505,7 +582,7 @@ class OrderLifecycleService {
   /**
    * Process RMA Return Inspection & Restock (QC step)
    */
-  static async processReturnInspection(rmaId, restockItems, adminUser = null) {
+  static async processReturnInspection(rmaId, restockItems = [], adminUser = null, inspectionNotes = '') {
     const t = await sequelize.transaction();
     try {
       const rma = await OrderReturn.findByPk(rmaId, {
@@ -515,51 +592,92 @@ class OrderLifecycleService {
 
       if (!rma) throw new Error(`RMA #${rmaId} not found`);
 
-      for (const itemConfig of restockItems) {
-        const rmaItem = rma.items.find((i) => i.id === itemConfig.return_item_id);
+      // Prevent duplicate stock adjustments if RMA was already inspected or refunded
+      const alreadyStockAdjusted = ['inspected', 'refunded'].includes(rma.status);
+      const orderWasShipped = Boolean(
+        rma.order?.shipped_at ||
+          rma.order?.delivered_at ||
+          ['shipped', 'delivered', 'return_received', 'returned_to_warehouse', 'refunded'].includes(
+            rma.order?.order_status
+          )
+      );
+
+      const itemsArray = Array.isArray(restockItems) ? restockItems : [];
+      for (const itemConfig of itemsArray) {
+        const rmaItem = rma.items.find((i) => String(i.id) === String(itemConfig.return_item_id));
         if (!rmaItem) continue;
 
         const product = await Product.findByPk(rmaItem.product_id, { transaction: t, lock: t.LOCK.UPDATE });
-        const beforeStock = product.stock_quantity;
+        const beforeStock = product ? product.stock_quantity : 0;
 
-        if (itemConfig.restock_action === 'restock_available') {
-          await product.increment('stock_quantity', { by: rmaItem.quantity_returned, transaction: t });
-          await InventoryTransaction.create({
-            product_id: product.id,
-            transaction_type: 'RMA_RESTOCK',
-            quantity_change: rmaItem.quantity_returned,
-            stock_before: beforeStock,
-            stock_after: beforeStock + rmaItem.quantity_returned,
-            reference_type: 'rma',
-            reference_id: rma.id,
-            performed_by: adminUser ? adminUser.id : null,
-            notes: `RMA inspection passed: Restocked to available`,
-          }, { transaction: t });
-        } else if (itemConfig.restock_action === 'move_to_damaged') {
-          await product.increment('damaged_stock', { by: rmaItem.quantity_returned, transaction: t });
-          await InventoryTransaction.create({
-            product_id: product.id,
-            transaction_type: 'RMA_DAMAGED',
-            quantity_change: rmaItem.quantity_returned,
-            stock_before: beforeStock,
-            stock_after: beforeStock,
-            reference_type: 'rma',
-            reference_id: rma.id,
-            performed_by: adminUser ? adminUser.id : null,
-            notes: `RMA inspection defective: Moved to damaged stock`,
-          }, { transaction: t });
+        if (!alreadyStockAdjusted && product) {
+          if (!orderWasShipped && (product.reserved_stock || 0) > 0) {
+            // Order was never shipped: release reserved_stock instead of inflating physical stock_quantity
+            const releaseQty = Math.min(product.reserved_stock || 0, rmaItem.quantity_returned);
+            if (releaseQty > 0) {
+              await product.decrement('reserved_stock', { by: releaseQty, transaction: t });
+            }
+            if (itemConfig.restock_action === 'move_to_damaged') {
+              await product.decrement('stock_quantity', { by: Math.min(beforeStock, rmaItem.quantity_returned), transaction: t });
+              await product.increment('damaged_stock', { by: rmaItem.quantity_returned, transaction: t });
+            }
+            await InventoryTransaction.create({
+              product_id: product.id,
+              transaction_type: itemConfig.restock_action === 'move_to_damaged' ? 'RMA_DAMAGED' : 'RELEASE_RESERVATION',
+              quantity_change: itemConfig.restock_action === 'move_to_damaged' ? -rmaItem.quantity_returned : 0,
+              stock_before: beforeStock,
+              stock_after: itemConfig.restock_action === 'move_to_damaged' ? Math.max(0, beforeStock - rmaItem.quantity_returned) : beforeStock,
+              reference_type: 'rma',
+              reference_id: rma.id,
+              performed_by: adminUser ? adminUser.id : null,
+              notes: `RMA inspection (unshipped order): ${itemConfig.restock_action}`,
+            }, { transaction: t });
+          } else if (itemConfig.restock_action === 'restock_available') {
+            await product.increment('stock_quantity', { by: rmaItem.quantity_returned, transaction: t });
+            await InventoryTransaction.create({
+              product_id: product.id,
+              transaction_type: 'RMA_RESTOCK',
+              quantity_change: rmaItem.quantity_returned,
+              stock_before: beforeStock,
+              stock_after: beforeStock + rmaItem.quantity_returned,
+              reference_type: 'rma',
+              reference_id: rma.id,
+              performed_by: adminUser ? adminUser.id : null,
+              notes: `RMA inspection passed: Restocked to available`,
+            }, { transaction: t });
+          } else if (itemConfig.restock_action === 'move_to_damaged') {
+            await product.increment('damaged_stock', { by: rmaItem.quantity_returned, transaction: t });
+            await InventoryTransaction.create({
+              product_id: product.id,
+              transaction_type: 'RMA_DAMAGED',
+              quantity_change: rmaItem.quantity_returned,
+              stock_before: beforeStock,
+              stock_after: beforeStock,
+              reference_type: 'rma',
+              reference_id: rma.id,
+              performed_by: adminUser ? adminUser.id : null,
+              notes: `RMA inspection defective: Moved to damaged stock`,
+            }, { transaction: t });
+          }
         }
 
         await rmaItem.update({
           item_condition: itemConfig.item_condition || rmaItem.item_condition,
           restock_action: itemConfig.restock_action,
         }, { transaction: t });
+
+        if (rmaItem.order_item_id) {
+          await OrderItem.update(
+            { refunded_quantity: rmaItem.quantity_returned },
+            { where: { id: rmaItem.order_item_id }, transaction: t }
+          );
+        }
       }
 
       await rma.update({
         status: 'inspected',
         processed_by: adminUser ? adminUser.id : null,
-        admin_inspection_notes: restockItems.inspection_notes || 'QC inspection completed.',
+        admin_inspection_notes: inspectionNotes || rma.admin_inspection_notes || 'QC inspection completed.',
       }, { transaction: t });
 
       await t.commit();

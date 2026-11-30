@@ -586,7 +586,17 @@ class OrderController {
         else if (status === 'processing') whereClause.order_status = 'processing';
         else if (status === 'shipped') whereClause.order_status = 'shipped';
         else if (status === 'delivered') whereClause.order_status = 'delivered';
-        else if (status === 'returned') whereClause.order_status = { [Op.in]: ['returned_to_warehouse', 'return_received', 'refunded'] };
+        else if (status === 'returned') {
+          whereClause.order_status = {
+            [Op.in]: [
+              'return_requested',
+              'return_approved',
+              'return_received',
+              'returned_to_warehouse',
+              'refunded',
+            ],
+          };
+        }
         else if (status === 'cancelled') whereClause.order_status = 'cancelled';
         else whereClause.order_status = status;
       }
@@ -679,7 +689,15 @@ class OrderController {
         else if (st === 'processing') statusCounts.processing++;
         else if (st === 'shipped') statusCounts.shipped++;
         else if (st === 'delivered') statusCounts.delivered++;
-        else if (st === 'returned_to_warehouse' || st === 'return_received' || st === 'refunded') statusCounts.returned++;
+        else if (
+          st === 'return_requested' ||
+          st === 'return_approved' ||
+          st === 'return_received' ||
+          st === 'returned_to_warehouse' ||
+          st === 'refunded'
+        ) {
+          statusCounts.returned++;
+        }
         else if (st === 'cancelled') statusCounts.cancelled++;
       });
 

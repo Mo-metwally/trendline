@@ -78,6 +78,7 @@ export const authOptions: NextAuthOptions = {
         token.id = user.id;
         token.role = (user as any).role;
         token.preferred_lang = (user as any).preferred_lang;
+        token.session_id = (user as any).session_id;
         token.backendToken = (user as any).token;
       }
 
@@ -88,17 +89,21 @@ export const authOptions: NextAuthOptions = {
       let needsRefresh = !token.backendToken;
       if (token.backendToken && typeof token.backendToken === 'string') {
         try {
-          jwt.verify(token.backendToken, jwtSecret);
+          const verified = jwt.verify(token.backendToken, jwtSecret) as any;
+          if (!verified?.session_id || verified.session_id !== token.session_id) {
+            needsRefresh = true;
+          }
         } catch {
           needsRefresh = true;
         }
       }
-      if (needsRefresh && (token.id || token.email)) {
+      if (needsRefresh && (token.id || token.email) && token.session_id) {
         token.backendToken = jwt.sign(
           {
-            id: token.id || 1,
+            id: token.id,
             email: token.email,
-            role: token.role || 'super_admin',
+            role: token.role,
+            session_id: token.session_id,
           },
           jwtSecret,
           { expiresIn: (process.env.JWT_EXPIRE_TIME || '30d') as any }
@@ -112,6 +117,7 @@ export const authOptions: NextAuthOptions = {
         (session.user as any).id = token.id;
         (session.user as any).role = token.role;
         (session.user as any).preferred_lang = token.preferred_lang;
+        (session.user as any).session_id = token.session_id;
         (session.user as any).backendToken = token.backendToken;
       }
       return session;

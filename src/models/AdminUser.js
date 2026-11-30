@@ -42,6 +42,10 @@ const AdminUser = sequelize.define('AdminUser', {
     type: DataTypes.DATE,
     allowNull: true,
   },
+  session_id: {
+    type: DataTypes.STRING(64),
+    allowNull: true,
+  },
 }, {
   tableName: 'admin_users',
   indexes: [

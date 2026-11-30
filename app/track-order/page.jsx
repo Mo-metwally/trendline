@@ -706,7 +706,7 @@ function TrackOrderContent() {
                     <strong>{isRtl ? 'تم تسليم الطلب بنجاح:' : 'Order Delivered:'}</strong>{' '}
                     {isRtl
                       ? 'شكراً لثقتكم بترندلاين (TrendLine eg). جميع أجهزتنا مشمولة بضمان الوكيل وخدمة ما بعد البيع وحق الاسترجاع خلال 14 يوماً.'
-                      : 'Delivered successfully. Covered by 14-day return and agent warranty.'}}
+                      : 'Delivered successfully. Covered by 14-day return and agent warranty.'}
                   </p>
                 ) : (
                   <p>

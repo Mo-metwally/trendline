@@ -21,66 +21,6 @@ import { formatLangHref } from '@/src/hooks/useTrendlineLang';
 import { getServiceCardTheme } from '@/src/utils/serviceTheme';
 import './ServicesSlider.scss';
 
-// Fallback services in case DB has few items
-const FALLBACK_SERVICES = [
-  {
-    id: 'f1',
-    name_ar: 'تصميم وتنفيذ شبكات السيرفرات ومراكز البيانات',
-    name_en: 'Data Centers & Server Infrastructure Design',
-    slug: 'datacenter-infrastructure',
-    short_desc_ar: 'تخطيط وتجهيز كبائن السيرفرات، حلول التبريد والـ UPS، الربط الهيكلي وشهادات كفاءة الكابلات بأعلى معايير الاعتمادية.',
-    short_desc_en: 'Planning and outfitting server racks, cooling, UPS, structural cabling, and certified enterprise connectivity.',
-    cover_image: '/assets/placeholder-tech.png',
-    icon_type: 'server',
-    theme_mode: 'gradient',
-    gradient_color1: '#0057C2',
-    gradient_color2: '#002f6c',
-    gradient_angle: 135,
-  },
-  {
-    id: 'f2',
-    name_ar: 'أنظمة كاميرات المراقبة والتحكم بالدخول (CCTV & Access Control)',
-    name_en: 'Smart CCTV & Access Control Systems',
-    slug: 'cctv-security-solutions',
-    short_desc_ar: 'توريد وتركيب كاميرات المراقبة الشبكية الذكية (IP Cameras)، أجهزة التسجيل NVR، بوابات التحكم البيومترية، والإنذار المبكر.',
-    short_desc_en: 'Supply and deployment of smart IP security cameras, NVRs, biometric gates, and perimeter protection.',
-    cover_image: '/assets/placeholder-tech.png',
-    icon_type: 'cctv',
-    theme_mode: 'gradient',
-    gradient_color1: '#0f766e',
-    gradient_color2: '#134e4a',
-    gradient_angle: 135,
-  },
-  {
-    id: 'f3',
-    name_ar: 'حلول شبكات الفايبر والربط اللاسلكي للمواقع البعيدة',
-    name_en: 'Fiber Optics & Long-Range Wireless Links',
-    slug: 'fiber-wireless-links',
-    short_desc_ar: 'لحام كابلات الألياف الضوئية، مد الشبكات الخارجية والداخلية، وإنشاء جسور هوائية لاسلكية (Point-to-Point) فائقة السرعة.',
-    short_desc_en: 'Fiber optic splicing, indoor/outdoor cable laying, and high-throughput Point-to-Point microwave wireless links.',
-    cover_image: '/assets/placeholder-tech.png',
-    icon_type: 'network',
-    theme_mode: 'gradient',
-    gradient_color1: '#7c3aed',
-    gradient_color2: '#4c1d95',
-    gradient_angle: 135,
-  },
-  {
-    id: 'f4',
-    name_ar: 'عقود الصيانة الوقائية والدعم الفني للشركات',
-    name_en: 'Enterprise IT Maintenance & SLA Support',
-    slug: 'it-maintenance-sla',
-    short_desc_ar: 'خدمات الدعم الفني السريع، الصيانة الدورية للأجهزة، حماية البيانات، وإدارة النسخ الاحتياطية بموجب اتفاقيات مستوى الخدمة (SLA).',
-    short_desc_en: 'Rapid on-site IT support, periodic maintenance, disaster recovery, and scheduled backup management under SLAs.',
-    cover_image: '/assets/placeholder-tech.png',
-    icon_type: 'support',
-    theme_mode: 'gradient',
-    gradient_color1: '#ea580c',
-    gradient_color2: '#9a3412',
-    gradient_angle: 135,
-  },
-];
-
 function getServiceIcon(type = '') {
   switch (type) {
     case 'server':
@@ -124,26 +64,15 @@ export default function ServicesSlider({ lang = 'ar' }) {
         });
         if (res.ok) {
           const json = await res.json();
-          if (json.success && Array.isArray(json.data) && json.data.length > 0) {
+          if (json.success && Array.isArray(json.data)) {
             if (isMounted) {
-              // Combine DB services with fallbacks if DB has only 1 or 2
-              if (json.data.length >= 4) {
-                setServices(json.data);
-              } else {
-                const combined = [...json.data];
-                FALLBACK_SERVICES.forEach((fb) => {
-                  if (!combined.some((s) => s.slug === fb.slug || s.name_ar === fb.name_ar)) {
-                    combined.push(fb);
-                  }
-                });
-                setServices(combined);
-              }
+              setServices(json.data);
             }
             return;
           }
         }
       } catch (err) {
-        console.warn('Failed to load services from API, using defaults:', err);
+        console.warn('Failed to load services from API:', err);
       } finally {
         if (isMounted) {
           setLoading(false);
@@ -151,7 +80,7 @@ export default function ServicesSlider({ lang = 'ar' }) {
       }
 
       if (isMounted) {
-        setServices(FALLBACK_SERVICES);
+        setServices([]);
         setLoading(false);
       }
     }
@@ -249,6 +178,10 @@ export default function ServicesSlider({ lang = 'ar' }) {
       el.classList.remove('is-dragging');
     }
   };
+
+  if (!loading && services.length === 0) {
+    return null;
+  }
 
   return (
     <section className="services-slider-section" dir={isRtl ? 'rtl' : 'ltr'}>

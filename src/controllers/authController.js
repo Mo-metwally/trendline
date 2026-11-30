@@ -1,4 +1,5 @@
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { AdminUser } = require('../models');
 const OtpService = require('../services/otpService');
@@ -12,6 +13,7 @@ const generateToken = (user) => {
       id: user.id,
       email: user.email,
       role: user.role,
+      session_id: user.session_id,
     },
     process.env.JWT_SECRET_KEY || 'super_secure_trendline_jwt_secret_key_2026_change_in_production',
     {
@@ -55,8 +57,9 @@ class AuthController {
         });
       }
 
-      // Update last login timestamp
-      await admin.update({ last_login_at: new Date() });
+      // Rotate session_id on every login so old/stale tokens are invalidated
+      const sessionId = crypto.randomUUID();
+      await admin.update({ last_login_at: new Date(), session_id: sessionId });
 
       const token = generateToken(admin);
 
@@ -71,6 +74,7 @@ class AuthController {
           role: admin.role,
           preferred_lang: admin.preferred_lang,
           last_login_at: admin.last_login_at,
+          session_id: sessionId,
         },
       });
     } catch (error) {
@@ -104,7 +108,8 @@ class AuthController {
         return res.status(401).json({ success: false, message: 'Invalid credentials' });
       }
 
-      await admin.update({ last_login_at: new Date() });
+      const sessionId = crypto.randomUUID();
+      await admin.update({ last_login_at: new Date(), session_id: sessionId });
       const token = generateToken(admin);
 
       return res.status(200).json({
@@ -113,7 +118,26 @@ class AuthController {
         email: admin.email,
         role: admin.role,
         preferred_lang: admin.preferred_lang,
+        session_id: sessionId,
         token,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Logout & Invalidate Current Session ID
+   * POST /api/v1/auth/logout
+   */
+  static async logout(req, res, next) {
+    try {
+      if (req.user) {
+        await req.user.update({ session_id: null });
+      }
+      return res.status(200).json({
+        success: true,
+        message: 'Logged out and session invalidated',
       });
     } catch (error) {
       next(error);

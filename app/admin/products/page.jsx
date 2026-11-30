@@ -1272,6 +1272,27 @@ export default function AdminProductsPage() {
                                     ID: {product.id}
                                   </span>
                                   <span className="sku-text">SKU: {product.sku}</span>
+                                  <Link
+                                    href={`/admin/products/edit/${encodeURIComponent(product.id)}#reviews`}
+                                    title="إدارة وتعديل التقييمات والمراجعات"
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '3px',
+                                      background: '#fffbeb',
+                                      border: '1px solid #fde68a',
+                                      color: '#b45309',
+                                      padding: '1px 7px',
+                                      borderRadius: '999px',
+                                      fontSize: '10.5px',
+                                      fontWeight: 800,
+                                      textDecoration: 'none',
+                                    }}
+                                  >
+                                    <FaStar style={{ color: '#f59e0b', fontSize: '9.5px' }} />
+                                    <span>{Number(product.rating_avg || 5).toFixed(1)}</span>
+                                    <span>({Number(product.reviews_count || 0)})</span>
+                                  </Link>
                                 </div>
                               </div>
                             </div>

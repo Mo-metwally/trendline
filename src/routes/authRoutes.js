@@ -12,6 +12,7 @@ router.post('/reset-password', AuthController.resetPassword);
 
 // Protected Admin Endpoints
 router.get('/me', authMiddleware, AuthController.getProfile);
+router.post('/logout', authMiddleware, AuthController.logout);
 router.put('/preferences', authMiddleware, AuthController.updatePreferences);
 
 // Super Admin Management Endpoints

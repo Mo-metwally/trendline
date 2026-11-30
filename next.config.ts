@@ -14,6 +14,14 @@ const nextConfig: NextConfig = {
     'helmet',
     'nodemailer',
   ],
+  reactCompiler: true,
+  output: "standalone",
+
+  images: {
+    unoptimized: true,
+  },
+  productionBrowserSourceMaps: false,
+
   experimental: {
     agentFeedback: true,
     agentUpgrade: "security",

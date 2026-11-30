@@ -603,11 +603,11 @@ function ProductDetailsContent() {
           label: isRtl ? 'الفئة والتصنيف' : 'Category & Classification',
           value: isRtl
             ? (categoryHierarchy.sub?.name_ar ||
-                categoryHierarchy.root?.name_ar ||
-                'الأجهزة والأنظمة التقنية')
+              categoryHierarchy.root?.name_ar ||
+              'الأجهزة والأنظمة التقنية')
             : (categoryHierarchy.sub?.name_en ||
-                categoryHierarchy.root?.name_en ||
-                'Technical Systems & Devices'),
+              categoryHierarchy.root?.name_en ||
+              'Technical Systems & Devices'),
         });
       }
       rows.push({
@@ -1030,7 +1030,7 @@ function ProductDetailsContent() {
       if (!res.ok || !json?.success || !json?.data) {
         toast?.error?.(
           json?.message ||
-            (isRtl ? 'حدث خطأ أثناء حفظ التقييم، حاول مرة أخرى' : 'Could not save your review')
+          (isRtl ? 'حدث خطأ أثناء حفظ التقييم، حاول مرة أخرى' : 'Could not save your review')
         );
         return;
       }
@@ -1052,7 +1052,7 @@ function ProductDetailsContent() {
       writeStoredUserReviews(storedMap);
       try {
         localStorage.setItem(REVIEWER_NAME_STORAGE_KEY, savedReview.guest_name || cleanName);
-      } catch {}
+      } catch { }
 
       setUserStoredReview(nextStoredRecord);
       setIsEditingReview(false);
@@ -1073,9 +1073,9 @@ function ProductDetailsContent() {
           stats?.rating_avg && Number(stats.rating_avg) > 0
             ? Number(stats.rating_avg).toFixed(2)
             : (
-                nextReviews.reduce((acc, item) => acc + Number(item.rating || 0), 0) /
-                Math.max(1, nextReviews.length)
-              ).toFixed(2);
+              nextReviews.reduce((acc, item) => acc + Number(item.rating || 0), 0) /
+              Math.max(1, nextReviews.length)
+            ).toFixed(2);
 
         return {
           ...prev,
@@ -1556,10 +1556,10 @@ function ProductDetailsContent() {
                 <p>
                   {isRtl
                     ? (activeBundle.description_ar ||
-                        'حدد جميع منتجات الباندل للحصول على السعر النهائي المخفض، أو اختر بعض منتجاتها بالسعر الفردي.')
+                      'حدد جميع منتجات الباندل للحصول على السعر النهائي المخفض، أو اختر بعض منتجاتها بالسعر الفردي.')
                     : (activeBundle.description_en ||
-                        activeBundle.description_ar ||
-                        'Select all bundle products to get the discounted bundle price, or choose individual products at regular prices.')}
+                      activeBundle.description_ar ||
+                      'Select all bundle products to get the discounted bundle price, or choose individual products at regular prices.')}
                 </p>
               </div>
 
@@ -1601,8 +1601,8 @@ function ProductDetailsContent() {
                   const companionUrl = `/pd/${encodeURIComponent(bProd.id)}/${encodeURIComponent(bProd.slug || bProd.id)}`;
                   const cleanTitle = isRtl
                     ? (bProd.name_ar && !bProd.name_ar.includes('???')
-                        ? bProd.name_ar
-                        : bProd.name_en || bProd.name_ar)
+                      ? bProd.name_ar
+                      : bProd.name_en || bProd.name_ar)
                     : (bProd.name_en || bProd.name_ar);
 
                   return (
@@ -1752,9 +1752,8 @@ function ProductDetailsContent() {
                 <div className="bcp-bottom-actions">
                   {activeBundle.is_discount_active && (
                     <div
-                      className={`bcp-rule-banner ${
-                        bundleCalc.isFullBundleSelected ? 'unlocked' : 'locked'
-                      }`}
+                      className={`bcp-rule-banner ${bundleCalc.isFullBundleSelected ? 'unlocked' : 'locked'
+                        }`}
                     >
                       {bundleCalc.isFullBundleSelected ? (
                         <span>
@@ -1796,11 +1795,11 @@ function ProductDetailsContent() {
                         ? (isRtl ? 'تمت الإضافة للعربة بنجاح!' : 'Added to Cart Successfully!')
                         : bundleCalc.isFullBundleSelected
                           ? (isRtl
-                              ? `اطلب الباقة كاملة (${bundleCalc.finalPrice.toLocaleString()} ${currencyLabel})`
-                              : `Order Full Bundle (${bundleCalc.finalPrice.toLocaleString()} ${currencyLabel})`)
+                            ? `اطلب الباقة كاملة (${bundleCalc.finalPrice.toLocaleString()} ${currencyLabel})`
+                            : `Order Full Bundle (${bundleCalc.finalPrice.toLocaleString()} ${currencyLabel})`)
                           : (isRtl
-                              ? `إضافة (${bundleCalc.selectedItems.length}) منتجات للعربة (${bundleCalc.finalPrice.toLocaleString()} ${currencyLabel})`
-                              : `Add (${bundleCalc.selectedItems.length}) items to Cart (${bundleCalc.finalPrice.toLocaleString()} ${currencyLabel})`)}
+                            ? `إضافة (${bundleCalc.selectedItems.length}) منتجات للعربة (${bundleCalc.finalPrice.toLocaleString()} ${currencyLabel})`
+                            : `Add (${bundleCalc.selectedItems.length}) items to Cart (${bundleCalc.finalPrice.toLocaleString()} ${currencyLabel})`)}
                     </span>
                   </button>
                 </div>
@@ -1817,21 +1816,21 @@ function ProductDetailsContent() {
               {visibleTabs.map((tab) => {
                 const label = isRtl
                   ? tab.data?.title_ar ||
-                    (tab.key === 'description'
-                      ? 'وصف المنتج'
-                      : tab.key === 'specs'
+                  (tab.key === 'description'
+                    ? 'وصف المنتج'
+                    : tab.key === 'specs'
                       ? 'المواصفات الفنية'
                       : tab.key === 'features'
-                      ? 'المميزات'
-                      : 'سياسة الضمان')
+                        ? 'المميزات'
+                        : 'سياسة الضمان')
                   : tab.data?.title_en ||
-                    (tab.key === 'description'
-                      ? 'Description'
-                      : tab.key === 'specs'
+                  (tab.key === 'description'
+                    ? 'Description'
+                    : tab.key === 'specs'
                       ? 'Specifications'
                       : tab.key === 'features'
-                      ? 'Features'
-                      : 'Warranty Policy');
+                        ? 'Features'
+                        : 'Warranty Policy');
                 return (
                   <button
                     key={tab.key}
@@ -1860,14 +1859,14 @@ function ProductDetailsContent() {
                   <div className="panel-prose" style={{ whiteSpace: 'pre-line' }}>
                     {isRtl
                       ? (showcaseData.tabs.description.content_ar?.trim() ||
-                          product.description_ar ||
-                          product.short_desc_ar ||
-                          `يُعد ${productName} من الحلول الاحترافية المتقدمة المصممة لتلبية متطلبات الشركات والمؤسسات العصرية بكفاءة واعتمادية عالية. يجمع الجهاز بين الأداء الفائق وسهولة الإدارة الذكية مع معايير حماية وأمان متطورة لضمان استمرارية العمل على مدار الساعة دون انقطاع.`)
+                        product.description_ar ||
+                        product.short_desc_ar ||
+                        `يُعد ${productName} من الحلول الاحترافية المتقدمة المصممة لتلبية متطلبات الشركات والمؤسسات العصرية بكفاءة واعتمادية عالية. يجمع الجهاز بين الأداء الفائق وسهولة الإدارة الذكية مع معايير حماية وأمان متطورة لضمان استمرارية العمل على مدار الساعة دون انقطاع.`)
                       : (showcaseData.tabs.description.content_en?.trim() ||
-                          product.description_en ||
-                          product.short_desc_en ||
-                          product.description_ar ||
-                          `${productName} is an advanced professional solution engineered to meet modern enterprise demands with high performance and reliability. It combines superior efficiency and smart management with robust security features to ensure uninterrupted operation.`)}
+                        product.description_en ||
+                        product.short_desc_en ||
+                        product.description_ar ||
+                        `${productName} is an advanced professional solution engineered to meet modern enterprise demands with high performance and reliability. It combines superior efficiency and smart management with robust security features to ensure uninterrupted operation.`)}
                   </div>
                 </>
               )}
@@ -1882,9 +1881,9 @@ function ProductDetailsContent() {
                   <div className="panel-prose" style={{ whiteSpace: 'pre-line' }}>
                     {isRtl
                       ? (showcaseData.tabs.specs.content_ar ||
-                          `تم تصميم هذا الطراز (${product.sku || product.id}) وفق أحدث المعايير العالمية مع توافق كامل مع البنية التحتية الرقمية الحديثة. يمكنك استعراض جدول المواصفات الفنية الكامل بالأسفل لمعرفة كافة التفاصيل الهندسية والفيزيائية.`)
+                        `تم تصميم هذا الطراز (${product.sku || product.id}) وفق أحدث المعايير العالمية مع توافق كامل مع البنية التحتية الرقمية الحديثة. يمكنك استعراض جدول المواصفات الفنية الكامل بالأسفل لمعرفة كافة التفاصيل الهندسية والفيزيائية.`)
                       : (showcaseData.tabs.specs.content_en ||
-                          `Engineered according to international industry standards, model (${product.sku || product.id}) integrates seamlessly with modern digital infrastructure. Explore the comprehensive specifications table below for full physical and electrical details.`)}
+                        `Engineered according to international industry standards, model (${product.sku || product.id}) integrates seamlessly with modern digital infrastructure. Explore the comprehensive specifications table below for full physical and electrical details.`)}
                   </div>
                 </>
               )}
@@ -1898,7 +1897,7 @@ function ProductDetailsContent() {
                   </h3>
                   <div className="panel-prose">
                     {Array.isArray(showcaseData.tabs.features.bullet_points) &&
-                    showcaseData.tabs.features.bullet_points.length > 0 ? (
+                      showcaseData.tabs.features.bullet_points.length > 0 ? (
                       <ul
                         style={{
                           paddingRight: isRtl ? '1.25rem' : 0,
@@ -1967,9 +1966,9 @@ function ProductDetailsContent() {
                   <div className="panel-prose" style={{ whiteSpace: 'pre-line' }}>
                     {isRtl
                       ? (showcaseData.tabs.warranty.content_ar ||
-                          'يأتي المنتج بضمان رسمي معتمد من ترند لاين والوكيل المحلي، مع إمكانية الفحص والمعاينة عند الاستلام، وسياسة استبدال واسترجاع مرنة خلال 14 يوماً، بالإضافة إلى دعم فني متخصص للمساعدة في الإعداد والتشغيل.')
+                        'يأتي المنتج بضمان رسمي معتمد من ترند لاين والوكيل المحلي، مع إمكانية الفحص والمعاينة عند الاستلام، وسياسة استبدال واسترجاع مرنة خلال 14 يوماً، بالإضافة إلى دعم فني متخصص للمساعدة في الإعداد والتشغيل.')
                       : (showcaseData.tabs.warranty.content_en ||
-                          'Backed by official authorized warranty from Trendline and certified local agents, featuring inspection upon receipt, flexible 14-day return and replacement policy, and 24/7 technical customer support.')}
+                        'Backed by official authorized warranty from Trendline and certified local agents, featuring inspection upon receipt, flexible 14-day return and replacement policy, and 24/7 technical customer support.')}
                   </div>
                 </>
               )}
@@ -2003,11 +2002,11 @@ function ProductDetailsContent() {
                     <p>
                       {isRtl
                         ? (categoryHierarchy.sub?.name_ar ||
-                            categoryHierarchy.root?.name_ar ||
-                            'الجيل الاحترافي المعتمد للمؤسسات')
+                          categoryHierarchy.root?.name_ar ||
+                          'الجيل الاحترافي المعتمد للمؤسسات')
                         : (categoryHierarchy.sub?.name_en ||
-                            categoryHierarchy.root?.name_en ||
-                            'Enterprise Certified Series')}
+                          categoryHierarchy.root?.name_en ||
+                          'Enterprise Certified Series')}
                     </p>
                   </div>
                   <img
@@ -2270,7 +2269,7 @@ function ProductDetailsContent() {
                     {/* Reviewer Name */}
                     <div className="rf-field">
                       <label htmlFor="pd-reviewer-name">
-                        {isRtl ? 'الاسم الكريم' : 'Your Name'}
+                        {isRtl ? 'الاسم' : 'Your Name'}
                         <span className="req">*</span>
                       </label>
                       <input
@@ -2444,119 +2443,119 @@ function ProductDetailsContent() {
         {(relatedProducts.length > 0 ||
           recentlyViewedProducts.length > 0 ||
           interestProducts.length > 0) && (
-          <section className="pd-related-section">
-            <div className="related-header">
-              <div className="rh-titles-and-tabs">
-                <div className="rh-title-line">
-                  <h3>{isRtl ? 'منتجات مشابهة قد تهمك' : 'Similar Products You Might Like'}</h3>
-                  <span className="rh-sub-pill">
-                    <FaWandMagicSparkles size={11} />
-                    <span>
-                      {isRtl
-                        ? 'توصيات ذكية حسب القسم واهتماماتك'
-                        : 'Smart recommendations by category & interests'}
-                    </span>
-                  </span>
-                </div>
-
-                <div className="rh-filter-tabs" role="tablist">
-                  <button
-                    type="button"
-                    className={`rh-tab ${recFilterTab === 'all' ? 'active' : ''}`}
-                    onClick={() => setRecFilterTab('all')}
-                  >
-                    <span>{isRtl ? 'مقترحة لك' : 'Recommended'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`rh-tab ${recFilterTab === 'similar' ? 'active' : ''}`}
-                    onClick={() => setRecFilterTab('similar')}
-                  >
-                    <FaLayerGroup size={11} />
-                    <span>
-                      {isRtl
-                        ? `منتجات مشابهة (${relatedProducts.length})`
-                        : `Similar Products (${relatedProducts.length})`}
-                    </span>
-                  </button>
-
-                  {recentlyViewedProducts.length > 0 && (
-                    <button
-                      type="button"
-                      className={`rh-tab ${recFilterTab === 'visited' ? 'active' : ''}`}
-                      onClick={() => setRecFilterTab('visited')}
-                    >
-                      <FaClockRotateLeft size={11} />
+            <section className="pd-related-section">
+              <div className="related-header">
+                <div className="rh-titles-and-tabs">
+                  <div className="rh-title-line">
+                    <h3>{isRtl ? 'منتجات مشابهة قد تهمك' : 'Similar Products You Might Like'}</h3>
+                    <span className="rh-sub-pill">
+                      <FaWandMagicSparkles size={11} />
                       <span>
                         {isRtl
-                          ? `تمت زيارتها مؤخراً (${recentlyViewedProducts.length})`
-                          : `Recently Viewed (${recentlyViewedProducts.length})`}
+                          ? 'توصيات ذكية حسب القسم واهتماماتك'
+                          : 'Smart recommendations by category & interests'}
                       </span>
-                    </button>
-                  )}
+                    </span>
+                  </div>
 
-                  {interestProducts.length > 0 && (
+                  <div className="rh-filter-tabs" role="tablist">
                     <button
                       type="button"
-                      className={`rh-tab ${recFilterTab === 'interests' ? 'active' : ''}`}
-                      onClick={() => setRecFilterTab('interests')}
+                      className={`rh-tab ${recFilterTab === 'all' ? 'active' : ''}`}
+                      onClick={() => setRecFilterTab('all')}
                     >
-                      <FaBolt size={11} />
-                      <span>{isRtl ? 'حسب اهتماماتك' : 'Your Interests'}</span>
+                      <span>{isRtl ? 'مقترحة لك' : 'Recommended'}</span>
                     </button>
+
+                    <button
+                      type="button"
+                      className={`rh-tab ${recFilterTab === 'similar' ? 'active' : ''}`}
+                      onClick={() => setRecFilterTab('similar')}
+                    >
+                      <FaLayerGroup size={11} />
+                      <span>
+                        {isRtl
+                          ? `منتجات مشابهة (${relatedProducts.length})`
+                          : `Similar Products (${relatedProducts.length})`}
+                      </span>
+                    </button>
+
+                    {recentlyViewedProducts.length > 0 && (
+                      <button
+                        type="button"
+                        className={`rh-tab ${recFilterTab === 'visited' ? 'active' : ''}`}
+                        onClick={() => setRecFilterTab('visited')}
+                      >
+                        <FaClockRotateLeft size={11} />
+                        <span>
+                          {isRtl
+                            ? `تمت زيارتها مؤخراً (${recentlyViewedProducts.length})`
+                            : `Recently Viewed (${recentlyViewedProducts.length})`}
+                        </span>
+                      </button>
+                    )}
+
+                    {interestProducts.length > 0 && (
+                      <button
+                        type="button"
+                        className={`rh-tab ${recFilterTab === 'interests' ? 'active' : ''}`}
+                        onClick={() => setRecFilterTab('interests')}
+                      >
+                        <FaBolt size={11} />
+                        <span>{isRtl ? 'حسب اهتماماتك' : 'Your Interests'}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rh-actions">
+                  <div className="carousel-nav-btns">
+                    <button
+                      type="button"
+                      className="c-nav-btn"
+                      onClick={() => handleScrollCarousel('prev')}
+                      title={isRtl ? 'السابق' : 'Previous'}
+                      aria-label={isRtl ? 'السابق' : 'Previous'}
+                    >
+                      <FaChevronRight size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      className="c-nav-btn"
+                      onClick={() => handleScrollCarousel('next')}
+                      title={isRtl ? 'التالي' : 'Next'}
+                      aria-label={isRtl ? 'التالي' : 'Next'}
+                    >
+                      <FaChevronLeft size={13} />
+                    </button>
+                  </div>
+
+                  {categoryHierarchy.root && (
+                    <Link
+                      href={`/categories/${encodeURIComponent(categoryHierarchy.root.id)}/${encodeURIComponent(categoryHierarchy.root.slug || categoryHierarchy.root.id)}`}
+                      className="view-all-link"
+                    >
+                      <span>{isRtl ? 'عرض كل منتجات القسم' : 'View All In Category'}</span>
+                      {isRtl ? <FaChevronLeft size={11} /> : <FaChevronRight size={11} />}
+                    </Link>
                   )}
                 </div>
               </div>
 
-              <div className="rh-actions">
-                <div className="carousel-nav-btns">
-                  <button
-                    type="button"
-                    className="c-nav-btn"
-                    onClick={() => handleScrollCarousel('prev')}
-                    title={isRtl ? 'السابق' : 'Previous'}
-                    aria-label={isRtl ? 'السابق' : 'Previous'}
-                  >
-                    <FaChevronRight size={13} />
-                  </button>
-                  <button
-                    type="button"
-                    className="c-nav-btn"
-                    onClick={() => handleScrollCarousel('next')}
-                    title={isRtl ? 'التالي' : 'Next'}
-                    aria-label={isRtl ? 'التالي' : 'Next'}
-                  >
-                    <FaChevronLeft size={13} />
-                  </button>
-                </div>
-
-                {categoryHierarchy.root && (
-                  <Link
-                    href={`/categories/${encodeURIComponent(categoryHierarchy.root.id)}/${encodeURIComponent(categoryHierarchy.root.slug || categoryHierarchy.root.id)}`}
-                    className="view-all-link"
-                  >
-                    <span>{isRtl ? 'عرض كل منتجات القسم' : 'View All In Category'}</span>
-                    {isRtl ? <FaChevronLeft size={11} /> : <FaChevronRight size={11} />}
-                  </Link>
-                )}
+              {/* Horizontal Carousel Track with Compact Traditional Product Cards */}
+              <div className="pd-recommendations-carousel" ref={carouselTrackRef}>
+                {carouselProducts.map((rel) => (
+                  <StoreProductCard
+                    key={rel.id}
+                    product={rel}
+                    lang={lang}
+                    className="compact-carousel-card"
+                    onShareClick={handleShareCardShortLink}
+                  />
+                ))}
               </div>
-            </div>
-
-            {/* Horizontal Carousel Track with Compact Traditional Product Cards */}
-            <div className="pd-recommendations-carousel" ref={carouselTrackRef}>
-              {carouselProducts.map((rel) => (
-                <StoreProductCard
-                  key={rel.id}
-                  product={rel}
-                  lang={lang}
-                  className="compact-carousel-card"
-                  onShareClick={handleShareCardShortLink}
-                />
-              ))}
-            </div>
-          </section>
-        )}
+            </section>
+          )}
       </div>
 
       <Footer lang={lang} />

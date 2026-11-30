@@ -58,39 +58,56 @@ export default function AdminLoginPage() {
     },
   }[lang];
 
-  // Reverse Protection: If already logged in with a non-expired token, redirect to /admin
+  // Reverse Protection: Only redirect to /admin if server confirms session is valid in DB
   useEffect(() => {
     if (status === 'loading') return;
+    let cancelled = false;
 
-    const isJwtUnexpired = (tStr) => {
-      if (!tStr || tStr === 'undefined' || tStr === 'null') return false;
-      const parts = String(tStr).split('.');
-      if (parts.length !== 3) return false;
-      try {
-        const payload = JSON.parse(window.atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
-        return !payload.exp || payload.exp * 1000 > Date.now() + 5000;
-      } catch {
-        return false;
+    async function verifyExistingSession() {
+      const localToken = localStorage.getItem('trendline_admin_token');
+      const hasCookieToken = document.cookie
+        .split('; ')
+        .some((row) => row.startsWith('token=') || row.startsWith('trendline_token='));
+
+      if (status !== 'authenticated' && !localToken && !hasCookieToken) {
+        if (!cancelled) setCheckingAuth(false);
+        return;
       }
+
+      try {
+        const res = await fetch('/api/v1/auth/me', {
+          method: 'GET',
+          headers: localToken ? { Authorization: `Bearer ${localToken}` } : {},
+          credentials: 'include',
+          cache: 'no-store',
+        });
+
+        if (res.ok) {
+          window.location.href = '/admin';
+          return;
+        }
+      } catch {
+        // Ignore network errors and show login form
+      }
+
+      // Session is invalid/stale -> clear localStorage and let user log in cleanly
+      try {
+        localStorage.removeItem('trendline_admin_token');
+        localStorage.removeItem('admin_token');
+        localStorage.removeItem('trendline_admin_user');
+      } catch {}
+
+      if (!cancelled) {
+        setCheckingAuth(false);
+      }
+    }
+
+    verifyExistingSession();
+
+    return () => {
+      cancelled = true;
     };
-
-    const cookieToken = document.cookie
-      .split('; ')
-      .find((row) => row.startsWith('token=') || row.startsWith('trendline_token='))
-      ?.split('=')[1];
-    const localToken = localStorage.getItem('trendline_admin_token');
-
-    if (localToken && !isJwtUnexpired(localToken)) {
-      localStorage.removeItem('trendline_admin_token');
-      localStorage.removeItem('admin_token');
-    }
-
-    if (status === 'authenticated' || isJwtUnexpired(cookieToken) || isJwtUnexpired(localToken)) {
-      router.replace('/admin');
-    } else {
-      setCheckingAuth(false);
-    }
-  }, [status, router]);
+  }, [status]);
 
   const toggleLanguage = () => {
     setLang((prev) => (prev === 'ar' ? 'en' : 'ar'));
@@ -116,32 +133,29 @@ export default function AdminLoginPage() {
         return;
       }
 
-      // 2. Obtain backend JWT token and set authentication cookie
-      try {
-        const apiHost = getApiHost();
-        const backendRes = await fetch(`${apiHost}/api/v1/auth/login`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: email.trim(), password }),
-        });
-        const backendData = await backendRes.json();
-        if (backendData.token) {
-          localStorage.setItem('trendline_admin_token', backendData.token);
-          localStorage.setItem('trendline_admin_user', JSON.stringify(backendData.user));
-          // Set cookie for middleware access
-          document.cookie = `token=${backendData.token}; path=/; max-age=${30 * 24 * 60 * 60}; SameSite=Lax`;
-          document.cookie = `trendline_token=${backendData.token}; path=/; max-age=${30 * 24 * 60 * 60}; SameSite=Lax`;
-        }
-      } catch (err) {
-        console.warn('Backend direct token sync warning:', err);
+      // 2. Sync backend JWT token & cookies from the active NextAuth session (same session_id)
+      const tokenRes = await fetch('/api/auth/token', {
+        method: 'GET',
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      const tokenData = await tokenRes.json().catch(() => ({}));
+
+      if (!tokenRes.ok || !tokenData?.token) {
+        setErrorMessage(t.loginFailed);
+        setLoading(false);
+        return;
+      }
+
+      localStorage.setItem('trendline_admin_token', tokenData.token);
+      if (tokenData.user) {
+        localStorage.setItem('trendline_admin_user', JSON.stringify(tokenData.user));
       }
 
       setSuccessMessage(t.loginSuccess);
 
-      // 3. Redirect to /admin
-      setTimeout(() => {
-        router.replace('/admin');
-      }, 700);
+      // 3. Full redirect to /admin so middleware receives fresh session cookies
+      window.location.href = '/admin';
     } catch (error) {
       console.error('Login error:', error);
       setErrorMessage(t.loginFailed);

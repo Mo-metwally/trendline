@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -13,6 +13,7 @@ import {
   AdminModal,
   useToast,
 } from '@/src/components/adminComponents';
+import { forceAdminLogout } from '@/src/utils/adminAuth';
 import { FaHand } from 'react-icons/fa6';
 import './Admin.scss';
 
@@ -25,8 +26,84 @@ export default function AdminDashboardPage() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [lang, setLang] = useState('ar');
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [ordersPayload, setOrdersPayload] = useState({ data: [], statusCounts: {} });
+  const [financialsPayload, setFinancialsPayload] = useState(null);
+  const [returnsPayload, setReturnsPayload] = useState({ counts: {} });
+  const [dataLoading, setDataLoading] = useState(true);
+  const authRedirectedRef = useRef(false);
 
   const isRtl = lang === 'ar';
+
+  const getAuthToken = useCallback(async () => {
+    let token = typeof window !== 'undefined' ? localStorage.getItem('trendline_admin_token') : null;
+    if (!token && session) {
+      try {
+        const res = await fetch('/api/auth/token', { credentials: 'include' });
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.token) {
+            token = data.token;
+            localStorage.setItem('trendline_admin_token', token);
+          }
+        }
+      } catch (e) {
+        console.error('Failed to sync auth token:', e);
+      }
+    }
+    return token;
+  }, [session]);
+
+  const fetchDashboardData = useCallback(async () => {
+    setDataLoading(true);
+    try {
+      const token = await getAuthToken();
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
+      const opts = { headers, credentials: 'include' };
+
+      const [ordersRes, financialsRes, returnsRes] = await Promise.all([
+        fetch('/api/v1/orders?limit=15', opts),
+        fetch('/api/v1/erp/financials/analytics?time_filter=all', opts),
+        fetch('/api/v1/erp/returns', opts),
+      ]);
+
+      if ([ordersRes.status, financialsRes.status, returnsRes.status].some((s) => s === 401 || s === 403)) {
+        if (!authRedirectedRef.current) {
+          authRedirectedRef.current = true;
+          toast.error(isRtl ? 'انتهت صلاحية الجلسة أو لا توجد صلاحية، جارٍ تسجيل الخروج...' : 'Session expired or unauthorized. Logging out...');
+          await forceAdminLogout('/admin/login');
+        }
+        return;
+      }
+
+      const [ordersJson, financialsJson, returnsJson] = await Promise.all([
+        ordersRes.ok ? ordersRes.json() : Promise.resolve(null),
+        financialsRes.ok ? financialsRes.json() : Promise.resolve(null),
+        returnsRes.ok ? returnsRes.json() : Promise.resolve(null),
+      ]);
+
+      if (ordersJson?.success) {
+        setOrdersPayload({
+          data: Array.isArray(ordersJson.data) ? ordersJson.data : [],
+          statusCounts: ordersJson.status_counts || {},
+        });
+      }
+
+      if (financialsJson?.success) {
+        setFinancialsPayload(financialsJson);
+      }
+
+      if (returnsJson?.success) {
+        setReturnsPayload({
+          counts: returnsJson.counts || {},
+          summary: returnsJson.summary || {},
+        });
+      }
+    } catch (err) {
+      console.error('Dashboard fetch error:', err);
+    } finally {
+      setDataLoading(false);
+    }
+  }, [getAuthToken, isRtl, toast]);
 
   useEffect(() => {
     const hasTokenCookie = document.cookie
@@ -34,8 +111,9 @@ export default function AdminDashboardPage() {
       .some((row) => row.startsWith('trendline_token=') || row.startsWith('token=') || row.startsWith('next-auth.session-token='));
 
     const localUser = localStorage.getItem('trendline_admin_user');
+    const localToken = localStorage.getItem('trendline_admin_token');
 
-    if (!hasTokenCookie && status === 'unauthenticated' && !localUser) {
+    if (!hasTokenCookie && !localToken && status === 'unauthenticated' && !localUser) {
       router.replace('/admin/login');
       return;
     }
@@ -48,16 +126,183 @@ export default function AdminDashboardPage() {
       }
     } else if (session?.user) {
       setAdminUser(session.user);
-    } else {
-      setAdminUser({
-        name: 'Ahmed Sayed',
-        email: 'ahmed.sayed@trendlineeg.com',
-        role: 'SUPER_ADMIN'
-      });
     }
 
     setLoading(false);
   }, [session, status, router]);
+
+  useEffect(() => {
+    if (!loading) {
+      fetchDashboardData();
+    }
+  }, [loading, fetchDashboardData]);
+
+  const metrics = useMemo(() => {
+    const salesAndDelivered = financialsPayload?.sales_and_delivered || {};
+    const allOrders = Array.isArray(salesAndDelivered.orders) ? salesAndDelivered.orders : [];
+    const deliveredSummary = salesAndDelivered.delivered || {};
+    const pipelineSummary = salesAndDelivered.pipeline || {};
+    const inventoryTotals = financialsPayload?.inventory_analytics?.totals || {};
+    const statusCounts = ordersPayload.statusCounts || {};
+    const returnCounts = returnsPayload.counts || {};
+
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const startOfYesterday = startOfToday - 24 * 60 * 60 * 1000;
+    const startOfThisMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    const startOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime();
+
+    const isActiveOrder = (o) => !['cancelled', 'returned'].includes(String(o.order_status || '').toLowerCase());
+
+    const activeOrders = allOrders.filter(isActiveOrder);
+    const getOrderTime = (o) => new Date(o.created_at || o.createdAt || 0).getTime();
+    const getOrderTotal = (o) => Number(o.total_amount || 0);
+
+    const todayOrders = activeOrders.filter((o) => getOrderTime(o) >= startOfToday);
+    const yesterdayOrders = activeOrders.filter((o) => {
+      const t = getOrderTime(o);
+      return t >= startOfYesterday && t < startOfToday;
+    });
+
+    const todayConfirmedCount = todayOrders.filter(
+      (o) => String(o.order_status || '').toLowerCase() !== 'new'
+    ).length;
+
+    const todayRevenue = todayOrders.reduce((acc, o) => acc + getOrderTotal(o), 0);
+    const yesterdayRevenue = yesterdayOrders.reduce((acc, o) => acc + getOrderTotal(o), 0);
+
+    let todayRevenueDelta = '0%';
+    if (yesterdayRevenue > 0) {
+      const pct = ((todayRevenue - yesterdayRevenue) / yesterdayRevenue) * 100;
+      todayRevenueDelta = `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
+    } else if (todayRevenue > 0) {
+      todayRevenueDelta = '+100%';
+    }
+
+    const ordersDiff = todayOrders.length - yesterdayOrders.length;
+    const todayOrdersDeltaLabel = isRtl
+      ? `${ordersDiff >= 0 ? '+' : ''}${ordersDiff} ${Math.abs(ordersDiff) === 1 ? 'طلب' : 'طلبات'}`
+      : `${ordersDiff >= 0 ? '+' : ''}${ordersDiff} vs yesterday`;
+
+    const pendingFulfillment =
+      Number(pipelineSummary.processing_count ?? statusCounts.processing ?? 0) +
+      Number(pipelineSummary.shipped_count ?? statusCounts.shipped ?? 0);
+
+    const deliveredAov = Number(deliveredSummary.average_order_value || 0);
+    const activeAov = activeOrders.length > 0
+      ? activeOrders.reduce((acc, o) => acc + getOrderTotal(o), 0) / activeOrders.length
+      : 0;
+    const avgOrderValue = deliveredAov > 0 ? deliveredAov : activeAov;
+
+    const todayAov = todayOrders.length > 0 ? todayRevenue / todayOrders.length : 0;
+    let aovDelta = '0%';
+    if (avgOrderValue > 0 && todayAov > 0) {
+      const pct = ((todayAov - avgOrderValue) / avgOrderValue) * 100;
+      aovDelta = `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
+    }
+
+    const thisMonthOrders = activeOrders.filter((o) => getOrderTime(o) >= startOfThisMonth);
+    const lastMonthOrders = activeOrders.filter((o) => {
+      const t = getOrderTime(o);
+      return t >= startOfLastMonth && t < startOfThisMonth;
+    });
+
+    const thisMonthRevenue = thisMonthOrders.reduce((acc, o) => acc + getOrderTotal(o), 0);
+    const lastMonthRevenue = lastMonthOrders.reduce((acc, o) => acc + getOrderTotal(o), 0);
+
+    let monthSalesDelta = '0%';
+    let monthSalesDirection = 'neutral';
+    if (lastMonthRevenue > 0) {
+      const pct = ((thisMonthRevenue - lastMonthRevenue) / lastMonthRevenue) * 100;
+      monthSalesDelta = `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
+      monthSalesDirection = pct > 0 ? 'up' : pct < 0 ? 'down' : 'neutral';
+    } else if (thisMonthRevenue > 0) {
+      monthSalesDelta = '+100%';
+      monthSalesDirection = 'up';
+    }
+
+    const totalSalesValue = Number(deliveredSummary.gross_collected || 0) > 0
+      ? Number(deliveredSummary.gross_collected)
+      : activeOrders.reduce((acc, o) => acc + getOrderTotal(o), 0);
+
+    const totalOrdersCount = Number(statusCounts.all ?? allOrders.length ?? 0);
+
+    let monthOrdersDelta = '0%';
+    let monthOrdersDirection = 'neutral';
+    if (lastMonthOrders.length > 0) {
+      const pct = ((thisMonthOrders.length - lastMonthOrders.length) / lastMonthOrders.length) * 100;
+      monthOrdersDelta = `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
+      monthOrdersDirection = pct > 0 ? 'up' : pct < 0 ? 'down' : 'neutral';
+    } else if (thisMonthOrders.length > 0) {
+      monthOrdersDelta = `+${thisMonthOrders.length}`;
+      monthOrdersDirection = 'up';
+    }
+
+    const lowStockCount = Number(inventoryTotals.low_stock_count || 0);
+    const outOfStockCount = Number(inventoryTotals.out_of_stock_count || 0);
+    const stockAlertTotal = lowStockCount + outOfStockCount;
+
+    const totalRmaCount = Number(returnCounts.all || 0);
+    const pendingRmaCount =
+      Number(returnCounts.requested || 0) +
+      Number(returnCounts.approved || 0) +
+      Number(returnCounts.received_in_warehouse || 0);
+
+    return {
+      todayRevenue,
+      todayRevenueDelta,
+      todayOrdersCount: todayOrders.length,
+      todayOrdersDeltaLabel,
+      todayConfirmedCount,
+      pendingFulfillment,
+      avgOrderValue,
+      aovDelta,
+      totalSalesValue,
+      monthSalesDelta,
+      monthSalesDirection,
+      totalOrdersCount,
+      monthOrdersDelta,
+      monthOrdersDirection,
+      stockAlertTotal,
+      outOfStockCount,
+      totalRmaCount,
+      pendingRmaCount,
+      newOrdersCount: Number(statusCounts.new || 0),
+    };
+  }, [financialsPayload, ordersPayload, returnsPayload, isRtl]);
+
+  const recentOrders = useMemo(() => {
+    const formatPaymentMethod = (method) => {
+      const m = String(method || '').toUpperCase();
+      if (m === 'COD') return isRtl ? 'الدفع عند الاستلام (COD)' : 'Cash on Delivery (COD)';
+      if (m === 'INSTAPAY') return isRtl ? 'إنستاباي (InstaPay)' : 'InstaPay';
+      if (m === 'VODAFONE_CASH') return isRtl ? 'فودافون كاش' : 'Vodafone Cash';
+      if (m === 'CARD' || m === 'PAYMOB') return isRtl ? 'بطاقة بنكية' : 'Credit / Debit Card';
+      return method || (isRtl ? 'غير محدد' : 'N/A');
+    };
+
+    const formatOrderDate = (rawDate) => {
+      if (!rawDate) return '—';
+      const d = new Date(rawDate);
+      if (Number.isNaN(d.getTime())) return '—';
+      return new Intl.DateTimeFormat(isRtl ? 'ar-EG' : 'en-US', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      }).format(d);
+    };
+
+    return (ordersPayload.data || []).map((order) => ({
+      rawId: order.id,
+      id: order.order_number || `#${order.id}`,
+      customerName: order.customer_name || (isRtl ? 'عميل' : 'Customer'),
+      governorate: [order.governorate, order.city].filter(Boolean).join(' - ') || (isRtl ? 'غير محدد' : 'N/A'),
+      totalAmount: `${Number(order.total_amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EGP`,
+      paymentMethod: formatPaymentMethod(order.payment_method),
+      status: order.order_status || 'new',
+      date: formatOrderDate(order.created_at || order.createdAt),
+    }));
+  }, [ordersPayload.data, isRtl]);
 
   if (loading) {
     return (
@@ -68,55 +313,6 @@ export default function AdminDashboardPage() {
       </div>
     );
   }
-
-  // Sample data demonstrating the ERP tables and status badges
-  const sampleOrders = [
-    {
-      id: 'ORD-98214',
-      customerName: 'محمد أحمد الشناوي',
-      governorate: 'القاهرة - المعادي',
-      totalAmount: '1,450.00 EGP',
-      paymentMethod: 'الدفع عند الاستلام (COD)',
-      status: 'CONFIRMED',
-      date: '15 أكتوبر 2026'
-    },
-    {
-      id: 'ORD-98215',
-      customerName: 'سارة طارق إبراهيم',
-      governorate: 'الإسكندرية - سموحة',
-      totalAmount: '3,890.00 EGP',
-      paymentMethod: 'بطاقة ائتمانية (Visa)',
-      status: 'PROCESSING',
-      date: '15 أكتوبر 2026'
-    },
-    {
-      id: 'ORD-98216',
-      customerName: 'كريم محمود يوسف',
-      governorate: 'الجيزة - الدقي',
-      totalAmount: '850.00 EGP',
-      paymentMethod: 'الدفع عند الاستلام (COD)',
-      status: 'SHIPPED',
-      date: '14 أكتوبر 2026'
-    },
-    {
-      id: 'ORD-98217',
-      customerName: 'منى عبد الرحمن حسن',
-      governorate: 'المنصورة - الدقهلية',
-      totalAmount: '2,150.00 EGP',
-      paymentMethod: 'فودافون كاش',
-      status: 'DELIVERED',
-      date: '13 أكتوبر 2026'
-    },
-    {
-      id: 'ORD-98218',
-      customerName: 'عمر خالد الصاوي',
-      governorate: 'طنطا - الغربية',
-      totalAmount: '620.00 EGP',
-      paymentMethod: 'الدفع عند الاستلام (COD)',
-      status: 'RETURN_REQUESTED',
-      date: '12 أكتوبر 2026'
-    }
-  ];
 
   const orderColumns = [
     {
@@ -193,7 +389,7 @@ export default function AdminDashboardPage() {
           onToggleLanguage={() => setLang(lang === 'ar' ? 'en' : 'ar')}
           onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
           isSidebarCollapsed={sidebarCollapsed}
-          notificationCount={4}
+          notificationCount={metrics.newOrdersCount + metrics.pendingRmaCount + metrics.stockAlertTotal}
         />
 
         {/* Dashboard Body */}
@@ -244,9 +440,11 @@ export default function AdminDashboardPage() {
                     </svg>
                   </div>
                 </div>
-                <div className="tile-main-value">48,250 EGP</div>
+                <div className="tile-main-value">
+                  {dataLoading ? '...' : `${Math.round(metrics.todayRevenue).toLocaleString('en-US')} EGP`}
+                </div>
                 <div className="tile-sub-note">
-                  <span className="trend-indicator">+14.8%</span>
+                  <span className="trend-indicator">{metrics.todayRevenueDelta}</span>
                   <span>{isRtl ? 'مقارنة بأمس' : 'vs yesterday'}</span>
                 </div>
               </div>
@@ -262,10 +460,20 @@ export default function AdminDashboardPage() {
                     </svg>
                   </div>
                 </div>
-                <div className="tile-main-value">{isRtl ? '38 طلب' : '38 Orders'}</div>
+                <div className="tile-main-value">
+                  {dataLoading
+                    ? '...'
+                    : isRtl
+                    ? `${metrics.todayOrdersCount.toLocaleString('en-US')} طلب`
+                    : `${metrics.todayOrdersCount.toLocaleString('en-US')} Orders`}
+                </div>
                 <div className="tile-sub-note">
-                  <span className="trend-indicator">+6 طلبات</span>
-                  <span>{isRtl ? 'منها 32 مؤكد' : '32 confirmed'}</span>
+                  <span className="trend-indicator">{metrics.todayOrdersDeltaLabel}</span>
+                  <span>
+                    {isRtl
+                      ? `منها ${metrics.todayConfirmedCount} مؤكد`
+                      : `${metrics.todayConfirmedCount} confirmed`}
+                  </span>
                 </div>
               </div>
 
@@ -280,7 +488,13 @@ export default function AdminDashboardPage() {
                     </svg>
                   </div>
                 </div>
-                <div className="tile-main-value">{isRtl ? '12 شحنة' : '12 Shipments'}</div>
+                <div className="tile-main-value">
+                  {dataLoading
+                    ? '...'
+                    : isRtl
+                    ? `${metrics.pendingFulfillment.toLocaleString('en-US')} شحنة`
+                    : `${metrics.pendingFulfillment.toLocaleString('en-US')} Shipments`}
+                </div>
                 <div className="tile-sub-note">
                   <span>{isRtl ? 'جاهزة للتسليم للمناديب' : 'Ready for courier dispatch'}</span>
                 </div>
@@ -295,10 +509,12 @@ export default function AdminDashboardPage() {
                     </svg>
                   </div>
                 </div>
-                <div className="tile-main-value">1,270 EGP</div>
+                <div className="tile-main-value">
+                  {dataLoading ? '...' : `${Math.round(metrics.avgOrderValue).toLocaleString('en-US')} EGP`}
+                </div>
                 <div className="tile-sub-note">
-                  <span className="trend-indicator">+3.5%</span>
-                  <span>{isRtl ? 'زيادة سلة الشراء' : 'cart value growth'}</span>
+                  <span className="trend-indicator">{metrics.aovDelta}</span>
+                  <span>{isRtl ? 'مقارنة بالمتوسط العام' : 'vs overall average'}</span>
                 </div>
               </div>
             </div>
@@ -308,9 +524,9 @@ export default function AdminDashboardPage() {
           <div className="admin-kpi-grid">
             <AdminStatsCard
               title={isRtl ? 'إجمالي المبيعات' : 'Total Sales'}
-              value="184,950 EGP"
-              trend="+18.4%"
-              trendDirection="up"
+              value={dataLoading ? '...' : `${Math.round(metrics.totalSalesValue).toLocaleString('en-US')} EGP`}
+              trend={metrics.monthSalesDelta}
+              trendDirection={metrics.monthSalesDirection}
               trendLabel={isRtl ? 'مقارنة بالشهر الماضي' : 'vs last month'}
               colorScheme="primary"
               icon={
@@ -323,10 +539,10 @@ export default function AdminDashboardPage() {
 
             <AdminStatsCard
               title={isRtl ? 'الطلبات المسجلة' : 'Total Orders'}
-              value="1,248"
-              trend="+7.2%"
-              trendDirection="up"
-              trendLabel={isRtl ? '34 طلب اليوم' : '34 orders today'}
+              value={dataLoading ? '...' : metrics.totalOrdersCount.toLocaleString('en-US')}
+              trend={metrics.monthOrdersDelta}
+              trendDirection={metrics.monthOrdersDirection}
+              trendLabel={isRtl ? `${metrics.todayOrdersCount} طلب اليوم` : `${metrics.todayOrdersCount} orders today`}
               colorScheme="success"
               icon={
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -339,9 +555,15 @@ export default function AdminDashboardPage() {
 
             <AdminStatsCard
               title={isRtl ? 'منتجات أوشكت على النفاد' : 'Low Stock Items'}
-              value="12 منتج"
-              trend="-2"
-              trendDirection="down"
+              value={
+                dataLoading
+                  ? '...'
+                  : isRtl
+                  ? `${metrics.stockAlertTotal.toLocaleString('en-US')} منتج`
+                  : `${metrics.stockAlertTotal.toLocaleString('en-US')} Items`
+              }
+              trend={isRtl ? `${metrics.outOfStockCount} نفذ` : `${metrics.outOfStockCount} out`}
+              trendDirection={metrics.stockAlertTotal > 0 ? 'down' : 'neutral'}
               trendLabel={isRtl ? 'تنبيه مخزون WMS' : 'WMS low stock alert'}
               colorScheme="warning"
               icon={
@@ -355,9 +577,15 @@ export default function AdminDashboardPage() {
 
             <AdminStatsCard
               title={isRtl ? 'طلبات الاسترجاع (RMA)' : 'Return Requests'}
-              value="3 طلبات"
-              trend="جديد"
-              trendDirection="neutral"
+              value={
+                dataLoading
+                  ? '...'
+                  : isRtl
+                  ? `${metrics.totalRmaCount.toLocaleString('en-US')} طلب`
+                  : `${metrics.totalRmaCount.toLocaleString('en-US')} Requests`
+              }
+              trend={isRtl ? `${metrics.pendingRmaCount} نشط` : `${metrics.pendingRmaCount} active`}
+              trendDirection={metrics.pendingRmaCount > 0 ? 'up' : 'neutral'}
               trendLabel={isRtl ? 'تحت الفحص والمراجعة' : 'Under inspection'}
               colorScheme="purple"
               icon={
@@ -443,6 +671,16 @@ export default function AdminDashboardPage() {
                 </div>
                 <span>{isRtl ? 'الدفتر والتقارير المالية' : 'Financial Ledger'}</span>
               </Link>
+
+              <Link href="/admin/guide" className="action-tile-btn">
+                <div className="tile-icon">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+                    <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+                  </svg>
+                </div>
+                <span>{isRtl ? 'كتيّب تعليمات الاستخدام' : 'Admin Usage Guide'}</span>
+              </Link>
             </div>
           </section>
 
@@ -451,7 +689,7 @@ export default function AdminDashboardPage() {
             <AdminDataTable
               title={isRtl ? 'أحدث طلبات المتجر والمستودع' : 'Recent Store & Warehouse Orders'}
               columns={orderColumns}
-              data={sampleOrders}
+              data={recentOrders}
               searchPlaceholder={isRtl ? 'بحث برقم الطلب، اسم العميل أو المحافظة...' : 'Search by ID, customer or city...'}
               searchKeys={['id', 'customerName', 'governorate', 'status']}
               lang={lang}
@@ -485,21 +723,40 @@ export default function AdminDashboardPage() {
         onClose={() => setSelectedOrder(null)}
         title={isRtl ? `تفاصيل الطلب: ${selectedOrder?.id}` : `Order Details: ${selectedOrder?.id}`}
         footer={
-          <button
-            type="button"
-            onClick={() => setSelectedOrder(null)}
-            style={{
-              padding: '8px 20px',
-              borderRadius: '8px',
-              background: 'var(--main-color)',
-              color: '#fff',
-              border: 'none',
-              fontWeight: 800,
-              cursor: 'pointer'
-            }}
-          >
-            {isRtl ? 'إغلاق' : 'Close'}
-          </button>
+          <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+            {selectedOrder?.rawId && (
+              <Link
+                href={`/admin/orders/${selectedOrder.rawId}`}
+                style={{
+                  padding: '8px 18px',
+                  borderRadius: '8px',
+                  background: 'var(--bg-main, #f1f5f9)',
+                  color: 'var(--main-color)',
+                  border: '1px solid var(--main-color)',
+                  fontWeight: 800,
+                  textDecoration: 'none',
+                  fontSize: '14px',
+                }}
+              >
+                {isRtl ? 'إدارة الطلب الكاملة' : 'Open Full Order'}
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => setSelectedOrder(null)}
+              style={{
+                padding: '8px 20px',
+                borderRadius: '8px',
+                background: 'var(--main-color)',
+                color: '#fff',
+                border: 'none',
+                fontWeight: 800,
+                cursor: 'pointer'
+              }}
+            >
+              {isRtl ? 'إغلاق' : 'Close'}
+            </button>
+          </div>
         }
       >
         {selectedOrder && (

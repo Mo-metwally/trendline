@@ -23,7 +23,7 @@
     "morgan": "^1.10.0",
     "next": "16.4.6",
     "next-auth": "^4.24.15",
-    "nodemailer": "^7.0.7",
+    "nodemailer": "^10.6.2",
     "pg": "^8.13.1",
     "pg-hstore": "^2.3.4",
     "quill": "^2.0.3",
@@ -44,10 +44,14 @@
     "@types/nodemailer": "^6.4.17",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "babel-plugin-react-compiler": "^1.0.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "nodemon": "^3.1.9",
     "tailwindcss": "^4",
     "typescript": "^5"
+  },
+  "overrides": {
+    "nodemailer": "^10.6.2"
   }
 }

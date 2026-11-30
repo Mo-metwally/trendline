@@ -1197,14 +1197,18 @@ class CatalogController {
             });
 
             if (!parentCat) {
-              // Also check if any existing root matches loosely, otherwise create Root Category
+              let rootSlug = makeSafeSlug(rawParentNameEn || rawParentName, 'root');
+              const existingRootSlug = await Category.findOne({ where: { slug: rootSlug }, transaction: t });
+              if (existingRootSlug) {
+                rootSlug = `${rootSlug}-${Date.now().toString(36).slice(-4)}`;
+              }
               parentCat = await Category.create(
                 {
                   id: 'cat_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 5),
                   parent_id: null,
                   name_ar: rawParentName,
                   name_en: rawParentNameEn || rawParentName,
-                  slug: makeSafeSlug(rawParentNameEn || rawParentName, 'root'),
+                  slug: rootSlug,
                   is_active: true,
                 },
                 { transaction: t }
@@ -1216,13 +1220,18 @@ class CatalogController {
             assignedCategoryIds.push(String(parentCat.id));
           }
 
-          // Resolve Subcategories under Parent Category
-          const subNamesList = Array.isArray(item.subcategories)
-            ? item.subcategories
-            : Array.isArray(item.subcategory_names)
-            ? item.subcategory_names
-            : typeof item.subcategories === 'string' && item.subcategories.trim()
-            ? item.subcategories
+          // Resolve Subcategories under Parent Category (create if missing)
+          const rawSubInput =
+            item.subcategories ??
+            item.subcategory_names ??
+            item.subcategory_name ??
+            item.sub_category ??
+            null;
+
+          const subNamesList = Array.isArray(rawSubInput)
+            ? rawSubInput
+            : typeof rawSubInput === 'string' && rawSubInput.trim()
+            ? rawSubInput
                 .split(/[|،;,]+/)
                 .map((s) => s.trim())
                 .filter(Boolean)
@@ -1249,13 +1258,18 @@ class CatalogController {
             });
 
             if (!subCat) {
+              let subSlug = makeSafeSlug(subEn || subAr, 'sub');
+              const existingSubSlug = await Category.findOne({ where: { slug: subSlug }, transaction: t });
+              if (existingSubSlug) {
+                subSlug = `${subSlug}-${Date.now().toString(36).slice(-4)}-${Math.random().toString(36).substring(2, 4)}`;
+              }
               subCat = await Category.create(
                 {
                   id: 'sub_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 5),
                   parent_id: parentCat ? parentCat.id : null,
                   name_ar: subAr,
                   name_en: subEn || subAr,
-                  slug: makeSafeSlug(subEn || subAr, 'sub'),
+                  slug: subSlug,
                   is_active: true,
                 },
                 { transaction: t }
@@ -1267,26 +1281,41 @@ class CatalogController {
             }
           }
 
-          // 3. Brand handling (Optional)
-          let brandId = item.brand_id || null;
-          if (!brandId && item.brand_name && String(item.brand_name).trim()) {
-            const bName = String(item.brand_name).trim();
+          // 3. Brand handling (verify brand_id exists in current DB; otherwise find or auto-create by name)
+          let brandId = null;
+          if (item.brand_id) {
+            const existingBrandById = await Brand.findByPk(item.brand_id, { transaction: t });
+            if (existingBrandById) {
+              brandId = existingBrandById.id;
+            }
+          }
+
+          const rawBrandName = item.brand_name || item.brand || '';
+          if (!brandId && rawBrandName && String(rawBrandName).trim()) {
+            const bName = String(rawBrandName).trim();
             const bNameEn = String(item.brand_name_en || bName).trim();
             let brand = await Brand.findOne({
               where: {
                 [Op.or]: [
                   { name_ar: bName },
                   { name_en: { [Op.iLike]: bName } },
+                  { name_en: { [Op.iLike]: bNameEn } },
                 ],
               },
               transaction: t,
             });
             if (!brand) {
+              let brandSlug = makeSafeSlug(bNameEn, 'brand');
+              const existingBrandSlug = await Brand.findOne({ where: { slug: brandSlug }, transaction: t });
+              if (existingBrandSlug) {
+                brandSlug = `${brandSlug}-${Date.now().toString(36).slice(-4)}-${Math.random().toString(36).substring(2, 4)}`;
+              }
               brand = await Brand.create(
                 {
                   name_ar: bName,
                   name_en: bNameEn,
-                  slug: makeSafeSlug(bNameEn, 'brand'),
+                  slug: brandSlug,
+                  logo_url: item.brand_logo_url || '/assets/placeholder-tech.png',
                   is_active: true,
                 },
                 { transaction: t }
@@ -1351,7 +1380,7 @@ class CatalogController {
             discountPercent = Math.round(((originalPrice - salePrice) / originalPrice) * 100);
           }
 
-          // 8. Dynamic Bilingual Technical Specifications
+          // 8. Dynamic Bilingual Technical Specifications (supports array, { items: [] }, or key-value object)
           let normalizedSpecs = null;
           if (Array.isArray(item.specifications) && item.specifications.length > 0) {
             normalizedSpecs = item.specifications
@@ -1364,6 +1393,12 @@ class CatalogController {
                 value: String(sp.value_ar || sp.value || '').trim(),
               }))
               .filter((sp) => sp.key_ar || sp.value_ar);
+          } else if (item.specifications && typeof item.specifications === 'object') {
+            if (Array.isArray(item.specifications.items) && item.specifications.items.length > 0) {
+              normalizedSpecs = item.specifications;
+            } else if (Object.keys(item.specifications).length > 0) {
+              normalizedSpecs = item.specifications;
+            }
           }
 
           // 9. Video URLs (uploaded via formatFactory + /api/upload)
@@ -1371,7 +1406,16 @@ class CatalogController {
             ? item.video_urls.filter((u) => typeof u === 'string' && u.trim())
             : [];
 
-          // 10. Create Product
+          // 10. Create Product (with full metadata fidelity)
+          const parsedRatingAvg =
+            item.rating_avg !== undefined && item.rating_avg !== null && !isNaN(Number(item.rating_avg))
+              ? Math.min(5, Math.max(1, Number(item.rating_avg))).toFixed(2)
+              : '5.00';
+          const parsedReviewsCount =
+            item.reviews_count !== undefined && item.reviews_count !== null && !isNaN(parseInt(item.reviews_count, 10))
+              ? Math.max(0, parseInt(item.reviews_count, 10))
+              : 0;
+
           const product = await Product.create(
             {
               id: productId,
@@ -1384,6 +1428,7 @@ class CatalogController {
               cost_price: item.cost_price ? parseFloat(item.cost_price) || 0 : 0,
               original_price: originalPrice,
               sale_price: salePrice,
+              sale_ends_at: item.sale_ends_at ? new Date(item.sale_ends_at) : null,
               discount_percent: discountPercent,
               stock_quantity: item.stock_quantity !== undefined ? parseInt(item.stock_quantity, 10) || 0 : 0,
               low_stock_threshold: item.low_stock_threshold ? parseInt(item.low_stock_threshold, 10) : 5,
@@ -1392,7 +1437,10 @@ class CatalogController {
               description_ar: item.description_ar || null,
               description_en: item.description_en || item.description_ar || null,
               specifications: normalizedSpecs,
+              showcase_tabs: item.showcase_tabs && typeof item.showcase_tabs === 'object' ? item.showcase_tabs : null,
               video_urls: cleanVideoUrls,
+              rating_avg: parsedRatingAvg,
+              reviews_count: parsedReviewsCount,
               is_active: item.is_active !== undefined ? !!item.is_active : true,
               is_featured: !!item.is_featured,
             },
@@ -1420,6 +1468,47 @@ class CatalogController {
 
           if (primaryCatId) {
             await AutoCategorizationService.copyCategoryTagsToProduct(product.id, primaryCatId, t);
+          }
+
+          // 11b. Restore explicit tags if exported
+          const rawTags = Array.isArray(item.tags) ? item.tags : [];
+          for (const tagEntry of rawTags) {
+            const tagAr = String(typeof tagEntry === 'string' ? tagEntry : tagEntry?.name_ar || tagEntry?.name_en || '').trim();
+            const tagEn = String(typeof tagEntry === 'string' ? tagEntry : tagEntry?.name_en || tagAr).trim();
+            if (!tagAr) continue;
+            let tagRow = await Tag.findOne({
+              where: { [Op.or]: [{ name_ar: tagAr }, { name_en: { [Op.iLike]: tagEn } }] },
+              transaction: t,
+            });
+            if (!tagRow) {
+              tagRow = await Tag.create(
+                { name_ar: tagAr, name_en: tagEn || tagAr, slug: makeSafeSlug(tagEn || tagAr, 'tag') },
+                { transaction: t }
+              );
+            }
+            await ProductTag.findOrCreate({
+              where: { product_id: product.id, tag_id: tagRow.id },
+              defaults: { product_id: product.id, tag_id: tagRow.id },
+              transaction: t,
+            });
+          }
+
+          // 11c. Restore reviews if exported
+          if (Array.isArray(item.reviews) && item.reviews.length > 0) {
+            for (const rev of item.reviews) {
+              if (!rev?.guest_name || !rev?.rating) continue;
+              await ProductReview.create(
+                {
+                  product_id: product.id,
+                  guest_name: String(rev.guest_name).slice(0, 100),
+                  rating: Math.min(5, Math.max(1, Math.round(Number(rev.rating)))),
+                  comment: rev.comment || null,
+                  language: rev.language === 'en' ? 'en' : 'ar',
+                  is_approved: rev.is_approved !== false,
+                },
+                { transaction: t }
+              );
+            }
           }
 
           // 12. Save Product Images (C1 = index 0 = Cover Image is_primary: true)
@@ -1504,18 +1593,30 @@ class CatalogController {
         {
           model: Category,
           as: 'categories',
-          through: { attributes: ['is_primary'] },
+          through: { attributes: ['is_primary', 'is_auto_assigned'] },
           attributes: ['id', 'parent_id', 'name_ar', 'name_en', 'slug'],
         },
         {
           model: Brand,
           as: 'brand',
-          attributes: ['id', 'name_ar', 'name_en'],
+          attributes: ['id', 'name_ar', 'name_en', 'slug', 'logo_url'],
         },
         {
           model: ProductImage,
           as: 'images',
-          attributes: ['id', 'image_url', 'is_primary', 'sort_order'],
+          attributes: ['id', 'image_url', 'alt_text_ar', 'alt_text_en', 'is_primary', 'sort_order'],
+        },
+        {
+          model: Tag,
+          as: 'tags',
+          through: { attributes: [] },
+          attributes: ['id', 'name_ar', 'name_en', 'slug'],
+        },
+        {
+          model: ProductReview,
+          as: 'reviews',
+          required: false,
+          attributes: ['guest_name', 'rating', 'comment', 'language', 'is_approved', 'created_at'],
         },
       ];
 

@@ -45,7 +45,25 @@ router.post(
   ErpController.receivePurchaseOrder
 );
 
-// RMA QC Inspection
+// RMA & Returns Management + QC Inspection
+router.get(
+  '/returns',
+  permitRoles('super_admin', 'erp_manager', 'warehouse', 'accountant'),
+  ErpController.listReturns
+);
+
+router.post(
+  '/returns',
+  permitRoles('super_admin', 'erp_manager', 'warehouse'),
+  ErpController.createAdminReturn
+);
+
+router.patch(
+  '/returns/:id/status',
+  permitRoles('super_admin', 'erp_manager', 'warehouse', 'accountant'),
+  ErpController.updateReturnStatus
+);
+
 router.post(
   '/rma/:id/inspect',
   permitRoles('super_admin', 'erp_manager', 'warehouse'),

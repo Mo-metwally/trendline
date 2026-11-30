@@ -312,10 +312,15 @@ function OrdersPageContent() {
         return { label: isRtl ? 'تم التسليم' : 'Delivered', class: 'badge-delivered' };
       case 'cancelled':
         return { label: isRtl ? 'تم الإلغاء' : 'Cancelled', class: 'badge-cancelled' };
-      case 'returned_to_warehouse':
+      case 'return_requested':
+        return { label: isRtl ? 'طلب مرتجع' : 'Return Requested', class: 'badge-returned' };
+      case 'return_approved':
+        return { label: isRtl ? 'مرتجع معتمد' : 'Return Approved', class: 'badge-returned' };
       case 'return_received':
+      case 'returned_to_warehouse':
+        return { label: isRtl ? 'وصل المرتجع للمستودع' : 'Return Received', class: 'badge-returned' };
       case 'refunded':
-        return { label: isRtl ? 'تم الإرجاع' : 'Returned', class: 'badge-returned' };
+        return { label: isRtl ? 'تم رد المبلغ' : 'Refunded', class: 'badge-returned' };
       default:
         return { label: status, class: 'badge-default' };
     }
@@ -422,7 +427,7 @@ function OrdersPageContent() {
               { id: 'processing', count: statusCounts.processing, ar: 'قيد التنفيذ', en: 'Processing' },
               { id: 'shipped', count: statusCounts.shipped, ar: 'تم الشحن', en: 'Shipped' },
               { id: 'delivered', count: statusCounts.delivered, ar: 'تم التسليم', en: 'Delivered' },
-              { id: 'returned', count: statusCounts.returned, ar: 'تم الإرجاع', en: 'Returned' },
+              { id: 'returned', count: statusCounts.returned, ar: 'طلب مرتجع', en: 'Return Requested' },
               { id: 'cancelled', count: statusCounts.cancelled, ar: 'تم الإلغاء', en: 'Cancelled' },
             ].map((tab) => (
               <button
@@ -632,10 +637,10 @@ function OrdersPageContent() {
                                   <button
                                     type="button"
                                     className="menu-item item-returned"
-                                    onClick={() => initiateStatusTransition(ord, 'returned_to_warehouse')}
+                                    onClick={() => initiateStatusTransition(ord, 'return_requested')}
                                   >
                                     <FaRotateLeft />
-                                    <span>{isRtl ? 'نقل الي الإرجاع' : 'Move to Returned'}</span>
+                                    <span>{isRtl ? 'نقل إلى طلب مرتجع' : 'Move to Return Requested'}</span>
                                   </button>
 
                                   <button

@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { FaBoxesStacked, FaFolderTree, FaPlus, FaChevronDown, FaTag, FaCopyright } from 'react-icons/fa6';
+import { FaBoxesStacked, FaFolderTree, FaPlus, FaChevronDown, FaTag, FaCopyright, FaBookOpen, FaCubes, FaTruckFast, FaChartLine } from 'react-icons/fa6';
 import './AdminSidebar.scss';
 
 export default function AdminSidebar({ isCollapsed, onToggleCollapse, lang = 'ar' }) {
@@ -15,6 +15,7 @@ export default function AdminSidebar({ isCollapsed, onToggleCollapse, lang = 'ar
     categories: pathname === '/admin/categories' || pathname?.startsWith('/admin/categories/'),
     tags: pathname === '/admin/tags' || pathname?.startsWith('/admin/tags/') || pathname === '/admin/brands' || pathname?.startsWith('/admin/brands/'),
     services: pathname === '/admin/services' || pathname?.startsWith('/admin/services/'),
+    guide: pathname === '/admin/guide' || pathname?.startsWith('/admin/guide/'),
   }));
 
   useEffect(() => {
@@ -29,6 +30,9 @@ export default function AdminSidebar({ isCollapsed, onToggleCollapse, lang = 'ar
     }
     if (pathname === '/admin/services' || pathname?.startsWith('/admin/services/')) {
       setOpenMenus((prev) => ({ ...prev, services: true }));
+    }
+    if (pathname === '/admin/guide' || pathname?.startsWith('/admin/guide/')) {
+      setOpenMenus((prev) => ({ ...prev, guide: true }));
     }
   }, [pathname]);
 
@@ -246,6 +250,48 @@ export default function AdminSidebar({ isCollapsed, onToggleCollapse, lang = 'ar
           )
         }
       ]
+    },
+    {
+      title: isRtl ? 'المساعدة والتدريب' : 'Help & Manual',
+      items: [
+        {
+          key: 'guide',
+          label: isRtl ? 'كتيّب التعليمات' : 'Operations Manual',
+          icon: <FaBookOpen size={18} />,
+          subItems: [
+            {
+              href: '/admin/guide',
+              label: isRtl ? 'فهرس الدليل الشامل' : 'Manual Overview',
+              icon: <FaBookOpen size={12} />,
+            },
+            {
+              href: '/admin/guide/products',
+              label: isRtl ? 'رفع المنتجات و ZIP' : 'Products & ZIP',
+              icon: <FaBoxesStacked size={12} />,
+            },
+            {
+              href: '/admin/guide/categories',
+              label: isRtl ? 'الأقسام والوسوم' : 'Categories & Tags',
+              icon: <FaFolderTree size={12} />,
+            },
+            {
+              href: '/admin/guide/bundles',
+              label: isRtl ? 'باقات التوفير' : 'Smart Bundles',
+              icon: <FaCubes size={12} />,
+            },
+            {
+              href: '/admin/guide/orders',
+              label: isRtl ? 'الطلبات والمرتجعات' : 'Orders & RMA',
+              icon: <FaTruckFast size={12} />,
+            },
+            {
+              href: '/admin/guide/operations',
+              label: isRtl ? 'المالية والتسويق' : 'Finance & Marketing',
+              icon: <FaChartLine size={12} />,
+            },
+          ],
+        }
+      ]
     }
   ];
 
@@ -311,6 +357,8 @@ export default function AdminSidebar({ isCollapsed, onToggleCollapse, lang = 'ar
                     ? pathname === '/admin/tags' || pathname?.startsWith('/admin/tags/') || pathname?.startsWith('/admin/brands/')
                     : item.key === 'services'
                     ? pathname === '/admin/services' || pathname?.startsWith('/admin/services/')
+                    : item.key === 'guide'
+                    ? pathname === '/admin/guide' || pathname?.startsWith('/admin/guide/')
                     : false;
                 const isOpen = !!openMenus[item.key];
 

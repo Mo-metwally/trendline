@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const { Op } = require('sequelize');
 const {
   sequelize,
@@ -13,7 +14,9 @@ const {
   Service,
   Order,
   OrderItem,
+  OrderTrackingLog,
   OrderReturn,
+  OrderReturnItem,
   Coupon,
   ProductReview,
   ContactMessage,
@@ -22,6 +25,7 @@ const {
   AdminUser,
 } = require('../models');
 const OrderLifecycleService = require('../services/orderLifecycleService');
+const EmailService = require('../services/emailService');
 
 class ErpController {
   // =================== INVENTORY & WMS ===================
@@ -274,15 +278,482 @@ class ErpController {
 
   // =================== RMA & QC INSPECTION ===================
 
+  /**
+   * List All RMA Return Requests with Filters & Summary KPIs
+   * GET /api/v1/erp/returns
+   */
+  static async listReturns(req, res, next) {
+    try {
+      const { status = 'all', search = '' } = req.query;
+
+      // Auto-sync any orders marked with return statuses that don't yet have an OrderReturn record
+      const returnStatusOrders = await Order.findAll({
+        where: {
+          order_status: {
+            [Op.in]: ['return_requested', 'return_approved', 'return_received', 'returned_to_warehouse'],
+          },
+        },
+        include: [{ model: OrderItem, as: 'items' }],
+      });
+
+      if (returnStatusOrders.length > 0) {
+        const existingRmas = await OrderReturn.findAll({
+          where: { order_id: { [Op.in]: returnStatusOrders.map((o) => o.id) } },
+          attributes: ['order_id'],
+          raw: true,
+        });
+        const existingOrderIds = new Set(existingRmas.map((r) => String(r.order_id)));
+
+        for (const ord of returnStatusOrders) {
+          if (existingOrderIds.has(String(ord.id))) continue;
+          let estRefund = 0;
+          const rItems = [];
+          for (const it of ord.items || []) {
+            if (it.item_type === 'product' && it.product_id) {
+              const qty = Math.max(1, Number(it.quantity || 1));
+              estRefund += Number(it.unit_price || 0) * qty;
+              rItems.push({
+                order_item_id: it.id,
+                product_id: it.product_id,
+                quantity_returned: qty,
+                item_condition: 'sealed',
+                restock_action: 'restock_available',
+              });
+            }
+          }
+          if (estRefund <= 0) estRefund = Number(ord.total_amount || 0);
+
+          const rmaStatusMap = {
+            return_requested: 'requested',
+            return_approved: 'approved',
+            return_received: 'received_in_warehouse',
+            returned_to_warehouse: 'received_in_warehouse',
+          };
+
+          const createdRma = await OrderReturn.create({
+            rma_number: `RMA-${Date.now().toString().slice(-4)}${crypto.randomInt(10, 99)}`,
+            order_id: ord.id,
+            status: rmaStatusMap[ord.order_status] || 'requested',
+            return_reason: 'طلب مرتجع مسجل من إدارة الطلبات',
+            refund_method: ord.payment_method === 'online_card' ? 'card_reversal' : 'instapay',
+            refund_amount: Number(estRefund.toFixed(2)),
+          });
+
+          for (const ri of rItems) {
+            await OrderReturnItem.create({ rma_id: createdRma.id, ...ri });
+          }
+        }
+      }
+
+      const allReturns = await OrderReturn.findAll({
+        include: [
+          {
+            model: Order,
+            as: 'order',
+            attributes: [
+              'id',
+              'order_number',
+              'customer_name',
+              'customer_phone',
+              'customer_email',
+              'governorate',
+              'total_amount',
+              'payment_method',
+              'payment_status',
+              'order_status',
+              'delivered_at',
+            ],
+          },
+          {
+            model: OrderReturnItem,
+            as: 'items',
+            include: [
+              {
+                model: Product,
+                as: 'product',
+                attributes: ['id', 'name_ar', 'name_en', 'sku', 'slug'],
+                include: [{ model: ProductImage, as: 'images', attributes: ['image_url', 'is_primary'] }],
+              },
+              {
+                model: OrderItem,
+                as: 'order_item',
+                attributes: ['id', 'item_name_snapshot_ar', 'item_name_snapshot_en', 'unit_price', 'quantity'],
+              },
+            ],
+          },
+          {
+            model: AdminUser,
+            as: 'processor',
+            attributes: ['id', 'full_name', 'email'],
+          },
+        ],
+        order: [['created_at', 'DESC']],
+      });
+
+      const counts = {
+        all: allReturns.length,
+        requested: 0,
+        approved: 0,
+        rejected: 0,
+        received_in_warehouse: 0,
+        inspected: 0,
+        refunded: 0,
+      };
+      let totalRefundedAmount = 0;
+      let pendingRefundAmount = 0;
+
+      allReturns.forEach((r) => {
+        if (counts[r.status] !== undefined) counts[r.status] += 1;
+        const amt = Number(r.refund_amount || 0);
+        if (r.status === 'refunded') {
+          totalRefundedAmount += amt;
+        } else if (r.status !== 'rejected') {
+          pendingRefundAmount += amt;
+        }
+      });
+
+      const q = String(search || '').trim().toLowerCase();
+      const filtered = allReturns.filter((r) => {
+        if (status && status !== 'all' && r.status !== status) return false;
+        if (!q) return true;
+        return (
+          String(r.rma_number || '').toLowerCase().includes(q) ||
+          String(r.order?.order_number || '').toLowerCase().includes(q) ||
+          String(r.order?.customer_name || '').toLowerCase().includes(q) ||
+          String(r.order?.customer_phone || '').toLowerCase().includes(q) ||
+          String(r.return_reason || '').toLowerCase().includes(q)
+        );
+      });
+
+      return res.status(200).json({
+        success: true,
+        count: filtered.length,
+        counts,
+        summary: {
+          total_refunded_amount: Number(totalRefundedAmount.toFixed(2)),
+          pending_refund_amount: Number(pendingRefundAmount.toFixed(2)),
+        },
+        data: filtered,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Admin: Create RMA Request Directly by Order ID or Order Number
+   * POST /api/v1/erp/returns
+   */
+  static async createAdminReturn(req, res, next) {
+    const t = await sequelize.transaction();
+    try {
+      const {
+        order_identifier,
+        return_reason,
+        refund_method = 'instapay',
+        items = [],
+        admin_inspection_notes = '',
+      } = req.body || {};
+
+      const cleanOrderIdentifier = String(order_identifier || '').trim();
+      if (!cleanOrderIdentifier) {
+        await t.rollback();
+        return res.status(400).json({
+          success: false,
+          message: 'يرجى إدخال رقم الطلب (Order Number) أو معرّف الطلب',
+        });
+      }
+
+      const cleanReason = String(return_reason || '').trim();
+      if (cleanReason.length < 3) {
+        await t.rollback();
+        return res.status(400).json({
+          success: false,
+          message: 'يرجى كتابة سبب الاسترجاع',
+        });
+      }
+
+      const order = await Order.findOne({
+        where: {
+          [Op.or]: [
+            { id: cleanOrderIdentifier },
+            { order_number: { [Op.iLike]: cleanOrderIdentifier } },
+          ],
+        },
+        include: [{ model: OrderItem, as: 'items' }],
+        transaction: t,
+      });
+
+      if (!order) {
+        await t.rollback();
+        return res.status(404).json({
+          success: false,
+          message: `لم يتم العثور على طلب برقم "${cleanOrderIdentifier}"`,
+        });
+      }
+
+      const selectedItems = Array.isArray(items) && items.length > 0
+        ? items
+        : (order.items || [])
+            .filter((oi) => oi.product_id)
+            .map((oi) => ({
+              order_item_id: oi.id,
+              product_id: oi.product_id,
+              quantity: oi.quantity,
+            }));
+
+      if (selectedItems.length === 0) {
+        await t.rollback();
+        return res.status(400).json({
+          success: false,
+          message: 'لا توجد منتجات قابلة للاسترجاع في هذا الطلب',
+        });
+      }
+
+      let totalRefund = 0;
+      const normalizedReturnItems = [];
+
+      for (const reqItem of selectedItems) {
+        const orderItem = (order.items || []).find(
+          (oi) => String(oi.id) === String(reqItem.order_item_id)
+        );
+        if (!orderItem || !orderItem.product_id) continue;
+
+        const qty = Math.max(1, Math.min(Number(orderItem.quantity || 1), Number(reqItem.quantity || 1)));
+        totalRefund += Number(orderItem.unit_price || 0) * qty;
+        normalizedReturnItems.push({
+          order_item_id: orderItem.id,
+          product_id: orderItem.product_id,
+          quantity_returned: qty,
+          item_condition: reqItem.item_condition || 'sealed',
+          restock_action: reqItem.restock_action || 'restock_available',
+        });
+      }
+
+      if (normalizedReturnItems.length === 0) {
+        await t.rollback();
+        return res.status(400).json({
+          success: false,
+          message: 'يرجى تحديد منتج واحد على الأقل للاسترجاع',
+        });
+      }
+
+      const rmaNumber = `RMA-${Date.now().toString().slice(-4)}${crypto.randomInt(10, 99)}`;
+      const rma = await OrderReturn.create(
+        {
+          rma_number: rmaNumber,
+          order_id: order.id,
+          status: 'requested',
+          return_reason: cleanReason,
+          refund_method: ['instapay', 'wallet', 'bank_transfer', 'card_reversal'].includes(refund_method)
+            ? refund_method
+            : 'instapay',
+          refund_amount: Number(totalRefund.toFixed(2)),
+          admin_inspection_notes: admin_inspection_notes ? String(admin_inspection_notes).trim() : null,
+          processed_by: req.user?.id || null,
+        },
+        { transaction: t }
+      );
+
+      for (const itemRow of normalizedReturnItems) {
+        await OrderReturnItem.create(
+          {
+            rma_id: rma.id,
+            ...itemRow,
+          },
+          { transaction: t }
+        );
+      }
+
+      await t.commit();
+
+      return res.status(201).json({
+        success: true,
+        message: `تم إنشاء طلب الاسترجاع #${rmaNumber} بنجاح`,
+        data: rma,
+      });
+    } catch (error) {
+      await t.rollback();
+      next(error);
+    }
+  }
+
+  /**
+   * Update RMA Workflow Status (Approve / Reject / Receive in Warehouse / Refund)
+   * PATCH /api/v1/erp/returns/:id/status
+   */
+  static async updateReturnStatus(req, res, next) {
+    const t = await sequelize.transaction();
+    try {
+      const { id } = req.params;
+      const { status, admin_inspection_notes, refund_amount } = req.body || {};
+
+      const allowedStatuses = [
+        'requested',
+        'approved',
+        'rejected',
+        'received_in_warehouse',
+        'inspected',
+        'refunded',
+      ];
+
+      if (!allowedStatuses.includes(status)) {
+        await t.rollback();
+        return res.status(400).json({
+          success: false,
+          message: 'حالة المرتجع غير صالحة',
+        });
+      }
+
+      const rma = await OrderReturn.findByPk(id, {
+        include: [{ model: Order, as: 'order' }],
+        transaction: t,
+      });
+
+      if (!rma) {
+        await t.rollback();
+        return res.status(404).json({
+          success: false,
+          message: 'طلب الاسترجاع غير موجود',
+        });
+      }
+
+      const nextRefundAmount =
+        refund_amount !== undefined && Number.isFinite(Number(refund_amount)) && Number(refund_amount) >= 0
+          ? Number(Number(refund_amount).toFixed(2))
+          : Number(rma.refund_amount || 0);
+
+      await rma.update(
+        {
+          status,
+          refund_amount: nextRefundAmount,
+          admin_inspection_notes:
+            admin_inspection_notes !== undefined
+              ? String(admin_inspection_notes || '').trim() || null
+              : rma.admin_inspection_notes,
+          processed_by: req.user?.id || rma.processed_by,
+        },
+        { transaction: t }
+      );
+
+      if (status === 'refunded' && nextRefundAmount > 0) {
+        const existingTx = await FinancialTransaction.findOne({
+          where: { rma_id: rma.id, type: 'customer_refund' },
+          transaction: t,
+        });
+
+        if (!existingTx) {
+          await FinancialTransaction.create(
+            {
+              transaction_number: `RMA-REF-${Date.now()}-${rma.id}`,
+              order_id: rma.order_id,
+              rma_id: rma.id,
+              type: 'customer_refund',
+              direction: 'OUTFLOW',
+              amount: nextRefundAmount,
+              payment_channel: rma.refund_method || 'instapay',
+              notes: `RMA #${rma.rma_number} refund settled`,
+              recorded_by: req.user?.id || null,
+            },
+            { transaction: t }
+          );
+        }
+      }
+
+      // Sync parent Order status & tracking log with RMA status
+      const orderStatusSyncMap = {
+        requested: 'return_requested',
+        approved: 'return_approved',
+        received_in_warehouse: 'return_received',
+        inspected: 'return_received',
+        refunded: 'refunded',
+      };
+      const targetOrderStatus = orderStatusSyncMap[status];
+      if (rma.order && targetOrderStatus && rma.order.order_status !== targetOrderStatus) {
+        const prevOrderStatus = rma.order.order_status;
+        await rma.order.update(
+          {
+            order_status: targetOrderStatus,
+            ...(status === 'refunded' ? { payment_status: 'refunded' } : {}),
+          },
+          { transaction: t }
+        );
+        const def = OrderLifecycleService.STATUS_DEFINITIONS[targetOrderStatus] || {
+          title_ar: targetOrderStatus,
+          title_en: targetOrderStatus,
+          desc_ar: '',
+          desc_en: '',
+        };
+        await OrderTrackingLog.create(
+          {
+            order_id: rma.order.id,
+            from_status: prevOrderStatus,
+            to_status: targetOrderStatus,
+            title_ar: def.title_ar,
+            title_en: def.title_en,
+            notes_ar: admin_inspection_notes || def.desc_ar,
+            notes_en: def.desc_en,
+            updated_by: req.user?.id || null,
+          },
+          { transaction: t }
+        );
+      }
+
+      await t.commit();
+
+      // Send customer email notification reflecting the new RMA status
+      let emailResult = { success: false, skipped: true };
+      if (rma.order && rma.order.customer_email) {
+        emailResult = await EmailService.sendRmaStatusEmail(
+          rma,
+          rma.order,
+          status,
+          admin_inspection_notes || rma.admin_inspection_notes || ''
+        );
+      }
+
+      return res.status(200).json({
+        success: true,
+        email_sent: Boolean(emailResult?.success),
+        message: emailResult?.success
+          ? 'تم تحديث حالة طلب الاسترجاع وإرسال إشعار بالبريد الإلكتروني للعميل'
+          : 'تم تحديث حالة طلب الاسترجاع بنجاح',
+        data: rma,
+      });
+    } catch (error) {
+      await t.rollback();
+      next(error);
+    }
+  }
+
   static async inspectRMA(req, res, next) {
     try {
       const { id } = req.params;
-      const { items, inspection_notes: _inspection_notes } = req.body; // items: [{ return_item_id, restock_action: 'restock_available'|'move_to_damaged', item_condition }]
+      const { items, inspection_notes } = req.body; // items: [{ return_item_id, restock_action: 'restock_available'|'move_to_damaged', item_condition }]
 
-      const rma = await OrderLifecycleService.processReturnInspection(id, items, req.user);
+      const rma = await OrderLifecycleService.processReturnInspection(
+        id,
+        items,
+        req.user,
+        inspection_notes || ''
+      );
+
+      let emailResult = { success: false, skipped: true };
+      if (rma?.order?.customer_email) {
+        emailResult = await EmailService.sendRmaStatusEmail(
+          rma,
+          rma.order,
+          'inspected',
+          inspection_notes || ''
+        );
+      }
+
       return res.status(200).json({
         success: true,
-        message: 'RMA QC Inspection processed successfully',
+        email_sent: Boolean(emailResult?.success),
+        message: emailResult?.success
+          ? 'تم اعتماد فحص الجودة وإرسال إشعار للعميل بالبريد الإلكتروني'
+          : 'RMA QC Inspection processed successfully',
         data: rma,
       });
     } catch (error) {
