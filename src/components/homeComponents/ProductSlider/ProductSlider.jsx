@@ -187,7 +187,7 @@ export default function ProductSlider({
                     (isRtl
                       ? 'تشكيلة مختارة بعناية من أفضل الأجهزة التقنية الموصى بها'
                       : 'Handpicked selection of our top recommended devices');
-                  finalBadge = badgeText || (isRtl ? '⭐ مقترحاتنا' : '⭐ Picks For You');
+                  finalBadge = badgeText || (isRtl ? 'مقترحاتنا' : 'Picks For You');
                   finalBadgeType = 'star';
                   finalViewAll = '/products';
                 }
@@ -266,7 +266,7 @@ export default function ProductSlider({
                     (isRtl
                       ? 'مجموعة مختارة من أفضل أجهزتنا بأعلى معايير الجودة'
                       : 'A curated collection of top-rated tech equipment');
-                  finalBadge = badgeText || (isRtl ? '⭐ مميز' : '⭐ Spotlight');
+                  finalBadge = badgeText || (isRtl ? 'مميز' : 'Spotlight');
                   finalBadgeType = 'star';
                   finalViewAll = '/products';
                 }
@@ -291,7 +291,7 @@ export default function ProductSlider({
                   (isRtl
                     ? 'أفضل خيارات الأجهزة الإلكترونية المختارة بعناية'
                     : 'Handpicked electronics and accessories');
-                finalBadge = badgeText || (isRtl ? '⭐ مميز' : '⭐ Featured');
+                finalBadge = badgeText || (isRtl ? 'مميز' : 'Featured');
                 finalBadgeType = 'star';
                 finalViewAll = '/products';
               }

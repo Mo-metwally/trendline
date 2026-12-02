@@ -32,22 +32,44 @@ export async function middleware(request: NextRequest) {
   let hadStaleCookie = false;
 
   if (hasAnyAuthCookie) {
-    try {
-      const verifyUrl = new URL('/api/v1/auth/me', request.url);
-      const verifyRes = await fetch(verifyUrl.toString(), {
-        method: 'GET',
-        headers: {
-          cookie: request.headers.get('cookie') || '',
-        },
-        cache: 'no-store',
-      });
+    const port = process.env.PORT || '3000';
+    const candidateVerifyUrls = Array.from(
+      new Set([
+        `http://127.0.0.1:${port}/api/v1/auth/me`,
+        `http://localhost:${port}/api/v1/auth/me`,
+        `http://[::1]:${port}/api/v1/auth/me`,
+        new URL('/api/v1/auth/me', request.url).toString(),
+      ])
+    );
 
-      if (verifyRes.ok) {
-        isAuthenticated = true;
-      } else {
-        hadStaleCookie = true;
+    let verified = false;
+    for (const verifyUrl of candidateVerifyUrls) {
+      try {
+        const verifyRes = await fetch(verifyUrl, {
+          method: 'GET',
+          headers: {
+            cookie: request.headers.get('cookie') || '',
+          },
+          cache: 'no-store',
+          signal: AbortSignal.timeout(8000),
+        });
+
+        if (verifyRes.ok) {
+          isAuthenticated = true;
+          verified = true;
+          break;
+        }
+        if (verifyRes.status === 401 || verifyRes.status === 403) {
+          hadStaleCookie = true;
+          verified = true;
+          break;
+        }
+      } catch {
+        // Try next candidate internal URL
       }
-    } catch {
+    }
+
+    if (!verified) {
       hadStaleCookie = true;
     }
   }

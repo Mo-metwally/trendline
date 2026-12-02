@@ -469,10 +469,10 @@ export default function Navbar({ lang = 'ar', onToggleLang }) {
                       sug.type === 'category'
                         ? isRtl ? 'قسم' : 'Category'
                         : sug.type === 'brand'
-                        ? isRtl ? 'ماركة' : 'Brand'
-                        : sug.type === 'tag'
-                        ? isRtl ? 'وسم' : 'Tag'
-                        : null;
+                          ? isRtl ? 'ماركة' : 'Brand'
+                          : sug.type === 'tag'
+                            ? isRtl ? 'وسم' : 'Tag'
+                            : null;
 
                     return (
                       <div key={`${label}-${idx}`} className="autocomplete-row">
@@ -683,8 +683,8 @@ export default function Navbar({ lang = 'ar', onToggleLang }) {
                   ? `كل النتائج لـ "${trimmed}" (${totalCount})`
                   : `All Results for "${trimmed}" (${totalCount})`
                 : isRtl
-                ? 'كل النتائج — الانتقال إلى صفحة البحث المتقدم'
-                : 'All Results — Go to Search Page'}
+                  ? 'كل النتائج — الانتقال إلى صفحة البحث المتقدم'
+                  : 'All Results — Go to Search Page'}
             </span>
             <span className="btn-all-arrow">{isRtl ? '←' : '→'}</span>
           </Link>
@@ -1061,9 +1061,12 @@ export default function Navbar({ lang = 'ar', onToggleLang }) {
                   </span>
                   <span className="nav-item-label">{isRtl ? 'عروض خاصة' : 'Special Deals'}</span>
                 </div>
-                <span className="nav-item-badge hot-badge">
-                  {isRtl ? 'عروض 🔥' : 'Hot 🔥'}
-                </span>
+                {/* <span className="nav-item-badge hot-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <span>{isRtl ? 'عروض' : 'Hot'}</span>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M12 2c.5 3.2-1.5 5.3-3 7-1.4 1.5-2.5 3.1-2.5 5.2a5.5 5.5 0 0 0 11 0c0-3.1-1.9-5.8-4.5-7.8.4 1.6-.2 2.9-1 3.7-.3-2.5 0-5.4 0-8.1z" />
+                  </svg>
+                </span> */}
               </Link>
             </li>
 

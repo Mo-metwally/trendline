@@ -868,7 +868,11 @@
 
 /* 5. Status Footer Actions Card */
 .status-footer-actions-card {
-  background: linear-gradient(135deg, #091733 0%, #050c1b 100%);
+  background:
+    radial-gradient(circle at 12% 18%, rgba(255, 255, 255, 0.30) 0%, rgba(255, 255, 255, 0.08) 28%, transparent 55%),
+    linear-gradient(135deg, var(--main-color, #0057C2) 0%, #00449e 60%, #002f6c 100%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 16px 38px rgba(0, 87, 194, 0.22);
   border-radius: 24px;
   padding: 32px 36px;
   color: #ffffff;
@@ -896,7 +900,7 @@
 
     p {
       font-size: 13.5px;
-      color: #94a3b8;
+      color: rgba(255, 255, 255, 0.88);
       line-height: 1.6;
       margin: 0;
     }
@@ -914,17 +918,19 @@
       gap: 8px;
       padding: 13px 22px;
       border-radius: 12px;
-      background: linear-gradient(135deg, #0057C2 0%, #0284c7 100%);
-      color: #ffffff;
+      background: #ffffff;
+      color: var(--main-color, #0057C2);
       font-size: 13.5px;
       font-weight: 800;
       text-decoration: none;
-      box-shadow: 0 6px 18px rgba(0, 87, 194, 0.35);
+      box-shadow: 0 6px 18px rgba(0, 47, 108, 0.24);
       transition: all 0.2s ease;
 
       &:hover {
+        background: #eff6ff;
+        color: #003c88;
         transform: translateY(-2px);
-        box-shadow: 0 8px 24px rgba(0, 87, 194, 0.45);
+        box-shadow: 0 8px 24px rgba(0, 47, 108, 0.34);
       }
     }
 
@@ -934,8 +940,8 @@
       gap: 8px;
       padding: 13px 20px;
       border-radius: 12px;
-      background: rgba(255, 255, 255, 0.12);
-      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.28);
       color: #ffffff;
       font-size: 13px;
       font-weight: 700;

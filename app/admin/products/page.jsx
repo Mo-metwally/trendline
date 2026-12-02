@@ -262,7 +262,7 @@ export default function AdminProductsPage() {
   const sortSelectOptions = useMemo(() => [
     { value: 'created_at_desc', label: 'الأحدث إضافة', icon: <FaArrowDownWideShort /> },
     { value: 'created_at_asc', label: 'الأقدم أولاً', icon: <FaArrowUpWideShort /> },
-    { value: 'rating', label: 'الأعلى تقييماً ⭐', icon: <FaStar style={{ color: '#f59e0b' }} /> },
+    { value: 'rating', label: 'الأعلى تقييماً', icon: <FaStar style={{ color: '#f59e0b' }} /> },
     { value: 'price_asc', label: 'السعر: من الأقل للأعلى', icon: <FaArrowUp19 /> },
     { value: 'price_desc', label: 'السعر: من الأعلى للأقل', icon: <FaArrowDown91 /> },
     { value: 'stock_desc', label: 'المخزون: الأكثر توفراً', icon: <FaBoxesStacked /> },
@@ -881,7 +881,10 @@ export default function AdminProductsPage() {
                     setCurrentPage(1);
                   }}
                 >
-                  مميز ⭐
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <span>مميز</span>
+                    <FaStar style={{ color: '#f59e0b', fontSize: 11 }} />
+                  </span>
                 </button>
               </div>
 
@@ -909,7 +912,10 @@ export default function AdminProductsPage() {
                   <span>إخفاء / تعطيل</span>
                 </button>
                 <button className="btn-bulk-feature" onClick={() => handleBulkAction('feature')}>
-                  <span>تعيين كمميز ⭐</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <span>تعيين كمميز</span>
+                    <FaStar style={{ color: '#f59e0b', fontSize: 11 }} />
+                  </span>
                 </button>
                 <button className="btn-bulk-delete" onClick={() => handleBulkAction('delete')}>
                   <span>حذف المحدد</span>
@@ -1006,7 +1012,12 @@ export default function AdminProductsPage() {
 
                       <div className="badges-top-start">
                         {hasDiscount && <span className="discount-badge">خصم {discountPct}%</span>}
-                        {product.is_featured && <span className="featured-badge">⭐ مميز</span>}
+                        {product.is_featured && (
+                          <span className="featured-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <FaStar style={{ color: '#f59e0b', fontSize: 11 }} />
+                            <span>مميز</span>
+                          </span>
+                        )}
                       </div>
 
                       {primaryImage ? (

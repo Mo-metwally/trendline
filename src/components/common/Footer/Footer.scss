@@ -128,18 +128,85 @@
       }
     }
 
-    /* ---------------- TIER 1: QUIET, UNIFIED 3-CHANNEL STRIP ---------------- */
+    /* ---------------- TIER 1: SPLIT WHITE-TO-BLUE SLIDING GLASS 3-CHANNEL STRIP ---------------- */
     .minimal-channels-bar {
+      position: relative;
       background: #ffffff;
-      border: 1px solid #e2e8f0;
+      border: 1px solid #dbeafe;
       border-radius: 16px;
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       margin-bottom: 22px;
       overflow: hidden;
+      box-shadow:
+        0 14px 34px rgba(0, 87, 194, 0.12),
+        inset 0 1px 0 rgba(255, 255, 255, 0.85);
+
+      /* Sliding feathered blue highlight that follows hovered mc-item */
+      &::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: -36px;
+        width: calc(33.3333% + 72px);
+        background: linear-gradient(
+          to right,
+          rgba(0, 87, 194, 0) 0%,
+          rgba(0, 87, 194, 0.55) 14%,
+          #0057C2 28%,
+          #00449e 50%,
+          #0057C2 72%,
+          rgba(0, 87, 194, 0.55) 86%,
+          rgba(0, 87, 194, 0) 100%
+        );
+        -webkit-backdrop-filter: blur(10px) saturate(150%);
+        backdrop-filter: blur(10px) saturate(150%);
+        transform: translateX(0);
+        transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+        pointer-events: none;
+        z-index: 1;
+      }
+
+      [dir='ltr'] & {
+        &::after {
+          left: auto;
+          right: -36px;
+          transform: translateX(0);
+        }
+      }
+
+      /* Glide blue feathered highlight to hovered channel */
+      &:has(.mc-item:nth-child(1):hover)::after {
+        transform: translateX(calc(200% - 144px));
+      }
+
+      &:has(.mc-item:nth-child(2):hover)::after {
+        transform: translateX(calc(100% - 72px));
+      }
+
+      &:has(.mc-item:nth-child(3):hover)::after {
+        transform: translateX(0);
+      }
+
+      [dir='ltr'] &:has(.mc-item:nth-child(1):hover)::after {
+        transform: translateX(calc(-200% + 144px));
+      }
+
+      [dir='ltr'] &:has(.mc-item:nth-child(2):hover)::after {
+        transform: translateX(calc(-100% + 72px));
+      }
+
+      [dir='ltr'] &:has(.mc-item:nth-child(3):hover)::after {
+        transform: translateX(0);
+      }
 
       @media (max-width: 960px) {
         grid-template-columns: 1fr;
+
+        &::after {
+          display: none;
+        }
       }
 
       .mc-item {
@@ -149,19 +216,17 @@
         gap: 12px;
         padding: 16px 20px;
         position: relative;
-        transition: background 0.18s ease;
+        z-index: 2;
+        background: transparent !important;
+        transition: background 0.25s ease;
 
         &:not(:last-child) {
-          border-inline-end: 1px solid #eef2f6;
+          border-inline-end: 1px solid rgba(148, 163, 184, 0.22);
 
           @media (max-width: 960px) {
             border-inline-end: none;
-            border-bottom: 1px solid #eef2f6;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.22);
           }
-        }
-
-        &:hover {
-          background: #f8fbff;
         }
 
         .mc-main-link {
@@ -169,17 +234,15 @@
           align-items: center;
           gap: 13px;
           text-decoration: none;
+          color: #0f172a;
           flex: 1;
           min-width: 0;
           border-radius: 10px;
           outline: none;
+          transition: color 0.28s ease;
 
           &:focus-visible {
-            box-shadow: 0 0 0 2px #0057C2;
-          }
-
-          &:hover .mc-value {
-            color: #0057C2;
+            box-shadow: 0 0 0 2px var(--main-color, #0057C2);
           }
         }
 
@@ -191,23 +254,18 @@
           align-items: center;
           justify-content: center;
           flex-shrink: 0;
-          background: #f1f5f9;
-          color: #334155;
-          transition: background 0.18s ease, color 0.18s ease;
+          background: #eff6ff;
+          border: 1px solid #dbeafe;
+          color: var(--main-color, #0057C2);
+          box-shadow: 0 4px 12px rgba(0, 87, 194, 0.08);
+          transition: transform 0.25s ease, background 0.28s ease, border-color 0.28s ease, color 0.28s ease;
 
-          &.phone {
-            background: #eff6ff;
-            color: #0057C2;
-          }
-
-          &.whatsapp {
-            background: #ecfdf5;
-            color: #16a34a;
-          }
-
+          &.phone,
+          &.whatsapp,
           &.email {
-            background: #f1f5f9;
-            color: #475569;
+            background: #eff6ff;
+            border-color: #dbeafe;
+            color: var(--main-color, #0057C2);
           }
         }
 
@@ -219,9 +277,10 @@
 
           .mc-label {
             font-size: 12px;
-            font-weight: 600;
-            color: #64748b;
+            font-weight: 700;
+            color: #475569;
             line-height: 1.3;
+            transition: color 0.28s ease;
           }
 
           .mc-value {
@@ -232,7 +291,7 @@
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-            transition: color 0.18s ease;
+            transition: color 0.28s ease;
           }
         }
 
@@ -240,32 +299,112 @@
           width: 34px;
           height: 34px;
           border-radius: 9px;
-          border: 1px solid #e2e8f0;
+          border: 1px solid #dbeafe;
           background: #ffffff;
-          color: #64748b;
+          color: var(--main-color, #0057C2);
           display: inline-flex;
           align-items: center;
           justify-content: center;
           flex-shrink: 0;
           cursor: pointer;
           text-decoration: none;
-          transition: all 0.18s ease;
+          box-shadow: 0 4px 10px rgba(0, 87, 194, 0.08);
+          transition: all 0.25s ease;
 
           &:hover {
-            border-color: #cbd5e1;
-            color: #0f172a;
-            background: #f8fafc;
+            border-color: #ffffff;
+            color: #003c88;
+            background: #eff6ff;
+            transform: translateY(-1px);
           }
 
           &:focus-visible {
             outline: none;
-            box-shadow: 0 0 0 2px #0057C2;
+            box-shadow: 0 0 0 2px var(--main-color, #0057C2);
           }
 
           &.copied {
-            background: #ecfdf5;
-            border-color: #a7f3d0;
-            color: #15803d;
+            background: #16a34a;
+            border-color: #86efac;
+            color: #ffffff;
+          }
+        }
+
+        /* Active/hovered white-text state over the blue feathered highlight */
+        &:hover {
+          background: transparent !important;
+
+          @media (max-width: 960px) {
+            background: linear-gradient(135deg, var(--main-color, #0057C2) 0%, #003c88 100%) !important;
+          }
+
+          .mc-main-link {
+            color: #ffffff;
+
+            &:focus-visible {
+              box-shadow: 0 0 0 2px #ffffff;
+            }
+          }
+
+          .mc-icon {
+            background: #ffffff;
+            border-color: rgba(255, 255, 255, 0.9);
+            color: var(--main-color, #0057C2);
+          }
+
+          .mc-text {
+            .mc-label {
+              color: rgba(255, 255, 255, 0.9);
+            }
+
+            .mc-value {
+              color: #ffffff;
+            }
+          }
+
+          .mc-copy-btn {
+            background: #ffffff;
+            border-color: rgba(255, 255, 255, 0.9);
+            color: var(--main-color, #0057C2);
+          }
+        }
+      }
+
+      /* Default 3rd item is white-on-blue unless another item (1 or 2) is being hovered */
+      &:not(:has(.mc-item:nth-child(1):hover)):not(:has(.mc-item:nth-child(2):hover)) {
+        .mc-item:last-child {
+          @media (max-width: 960px) {
+            background: linear-gradient(135deg, var(--main-color, #0057C2) 0%, #003c88 100%);
+          }
+
+          .mc-main-link {
+            color: #ffffff;
+
+            &:focus-visible {
+              box-shadow: 0 0 0 2px #ffffff;
+            }
+          }
+
+          .mc-icon {
+            background: #ffffff;
+            border-color: rgba(255, 255, 255, 0.9);
+            color: var(--main-color, #0057C2);
+          }
+
+          .mc-text {
+            .mc-label {
+              color: rgba(255, 255, 255, 0.9);
+            }
+
+            .mc-value {
+              color: #ffffff;
+            }
+          }
+
+          .mc-copy-btn {
+            background: #ffffff;
+            border-color: rgba(255, 255, 255, 0.9);
+            color: var(--main-color, #0057C2);
           }
         }
       }
@@ -617,20 +756,56 @@
       }
     }
 
-    /* Right/End Column: Structured Showroom & Branch Details Card */
+    /* Right/End Column: Structured Showroom & Branch Details Card (Blue Glass) */
     .showroom-structured-card {
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(135deg, var(--main-color, #0057C2) 0%, #003c88 100%);
+      border: 1px solid rgba(255, 255, 255, 0.24);
       border-radius: 20px;
       padding: 28px 28px;
-      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.025);
+      box-shadow:
+        0 18px 42px rgba(0, 87, 194, 0.24),
+        inset 0 1px 0 rgba(255, 255, 255, 0.32);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
 
+      &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 100%);
+        -webkit-backdrop-filter: blur(18px) saturate(160%);
+        backdrop-filter: blur(18px) saturate(160%);
+        pointer-events: none;
+        z-index: 0;
+      }
+
+      > * {
+        position: relative;
+        z-index: 1;
+      }
+
       @media (max-width: 640px) {
         padding: 22px 18px;
         border-radius: 16px;
+      }
+
+      .workspace-card-head {
+        h3 {
+          color: #ffffff;
+        }
+
+        p {
+          color: rgba(255, 255, 255, 0.88);
+        }
+
+        .open-status-badge {
+          background: rgba(255, 255, 255, 0.96);
+          color: #065f46;
+          border-color: rgba(255, 255, 255, 0.95);
+        }
       }
 
       .showroom-facts-list {
@@ -645,22 +820,24 @@
           gap: 13px;
           padding: 13px 15px;
           border-radius: 13px;
-          background: #f8fafc;
-          border: 1px solid #eef2f6;
+          background: rgba(255, 255, 255, 0.12);
+          -webkit-backdrop-filter: blur(10px);
+          backdrop-filter: blur(10px);
+          border: 1px solid rgba(255, 255, 255, 0.2);
           transition: border-color 0.18s ease, background 0.18s ease;
 
           &:hover {
-            background: #ffffff;
-            border-color: #dbeafe;
+            background: rgba(255, 255, 255, 0.18);
+            border-color: rgba(255, 255, 255, 0.35);
           }
 
           .fact-icon {
             width: 36px;
             height: 36px;
             border-radius: 10px;
-            background: #eff6ff;
-            border: 1px solid #dbeafe;
-            color: #0057C2;
+            background: rgba(255, 255, 255, 0.18);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            color: #ffffff;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -677,13 +854,13 @@
             .fact-label {
               font-size: 11.5px;
               font-weight: 700;
-              color: #64748b;
+              color: rgba(255, 255, 255, 0.8);
             }
 
             strong {
               font-size: 13.5px;
               font-weight: 800;
-              color: #0f172a;
+              color: #ffffff;
               line-height: 1.5;
             }
           }
@@ -693,15 +870,15 @@
       .showroom-footer-cta {
         margin-top: 20px;
         padding-top: 16px;
-        border-top: 1px solid #eef2f6;
+        border-top: 1px solid rgba(255, 255, 255, 0.18);
 
         .sr-map-full-btn {
           width: 100%;
           height: 46px;
           border-radius: 11px;
-          border: 1px solid #cbd5e1;
-          background: #f8fafc;
-          color: #0f172a;
+          border: 1px solid rgba(255, 255, 255, 0.9);
+          background: rgba(255, 255, 255, 0.94);
+          color: var(--main-color, #0057C2);
           font-size: 13.5px;
           font-weight: 800;
           display: inline-flex;
@@ -713,13 +890,14 @@
           transition: all 0.18s ease;
 
           svg:first-child {
-            color: #0057C2;
+            color: var(--main-color, #0057C2);
           }
 
           &:hover {
-            background: #eff6ff;
-            border-color: #0057C2;
-            color: #0057C2;
+            background: #ffffff;
+            border-color: #ffffff;
+            color: #003c88;
+            transform: translateY(-1px);
           }
         }
       }

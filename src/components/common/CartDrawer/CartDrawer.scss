@@ -80,9 +80,17 @@
   align-items: center;
   justify-content: space-between;
   padding: 18px 22px;
-  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  background:
+    radial-gradient(circle at 92% 18%, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.08) 26%, transparent 52%),
+    linear-gradient(135deg, #003c88 0%, var(--main-color, #0057C2) 65%, #1d6fd6 100%);
   color: #ffffff;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+
+  [dir='ltr'] & {
+    background:
+      radial-gradient(circle at 8% 18%, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.08) 26%, transparent 52%),
+      linear-gradient(135deg, #1d6fd6 0%, var(--main-color, #0057C2) 45%, #003c88 100%);
+  }
 
   .header-title-box {
     display: flex;
@@ -93,13 +101,15 @@
       width: 42px;
       height: 42px;
       border-radius: 12px;
-      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      background: rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      backdrop-filter: blur(8px);
       color: #ffffff;
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 19px;
-      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+      box-shadow: 0 4px 14px rgba(0, 47, 108, 0.25);
     }
 
     h3 {
@@ -115,8 +125,9 @@
       margin-top: 2px;
       font-size: 11.5px;
       font-weight: 700;
-      color: #93c5fd;
-      background: rgba(37, 99, 235, 0.25);
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.28);
       padding: 1px 8px;
       border-radius: 20px;
     }
@@ -126,19 +137,21 @@
     width: 36px;
     height: 36px;
     border-radius: 10px;
-    background: rgba(255, 255, 255, 0.1);
-    color: #cbd5e1;
-    border: none;
+    background: rgba(255, 255, 255, 0.92);
+    color: var(--main-color, #0057C2);
+    border: 1px solid rgba(255, 255, 255, 0.9);
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
     font-size: 17px;
+    box-shadow: 0 4px 10px rgba(0, 47, 108, 0.14);
     transition: all 0.2s ease;
 
     &:hover {
-      background: rgba(239, 68, 68, 0.2);
-      color: #f87171;
+      background: #fee2e2;
+      border-color: #fecaca;
+      color: #dc2626;
       transform: scale(1.05);
     }
   }

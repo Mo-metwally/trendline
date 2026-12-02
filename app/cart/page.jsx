@@ -110,6 +110,7 @@ function CartPageContent() {
     payment_method: 'cod', // 'cod' | 'credit_card' | 'wallet' | 'instapay'
   });
   const [invalidField, setInvalidField] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   // Coupon State
   const [couponInput, setCouponInput] = useState('');
@@ -523,6 +524,23 @@ function CartPageContent() {
         isRtl ? 'يرجى اختيار طريقة الدفع المناسبة لإتمام الطلب' : 'Please select a payment method',
         isRtl ? 'طريقة الدفع مطلوبة' : 'Payment Method Required'
       );
+      return;
+    }
+
+    // 11. Terms & Conditions Agreement (Required)
+    if (!acceptedTerms) {
+      toast?.warning?.(
+        isRtl
+          ? 'يرجى الموافقة على الشروط والأحكام قبل تأكيد وإرسال الطلب'
+          : 'Please accept the Terms & Conditions before placing your order',
+        isRtl ? 'الموافقة على الشروط مطلوبة' : 'Terms Acceptance Required'
+      );
+      setInvalidField('accepted_terms');
+      const termsEl = document.getElementById('accepted_terms');
+      if (termsEl) {
+        termsEl.focus();
+        termsEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
       return;
     }
 
@@ -1198,6 +1216,40 @@ function CartPageContent() {
                             </div>
                           </div>
                         </div>
+                      </div>
+
+                      {/* Terms & Conditions Consent Checkbox (Required) */}
+                      <div
+                        className={`terms-consent-box ${acceptedTerms ? 'is-checked' : ''} ${
+                          invalidField === 'accepted_terms' ? 'has-field-error' : ''
+                        }`}
+                      >
+                        <label htmlFor="accepted_terms" className="terms-consent-label">
+                          <input
+                            id="accepted_terms"
+                            type="checkbox"
+                            checked={acceptedTerms}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setAcceptedTerms(checked);
+                              if (checked && invalidField === 'accepted_terms') {
+                                setInvalidField('');
+                              }
+                            }}
+                          />
+                          <span className="terms-consent-text">
+                            {isRtl ? 'أوافق على ' : 'I agree to the '}
+                            <Link
+                              href={formatLangHref('/terms', lang)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {isRtl ? 'الشروط والأحكام وسياسة الاسترجاع' : 'Terms & Conditions and Return Policy'}
+                            </Link>
+                            {isRtl ? ' الخاصة بمتجر ترندلاين *' : ' of TrendLine *'}
+                          </span>
+                        </label>
                       </div>
 
                       {/* Submit & Back Controls */}

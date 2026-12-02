@@ -7,41 +7,39 @@
   top: 0;
   z-index: 1000;
   width: 100%;
-  /* macOS Signature Translucent Liquid Glass Vibrancy with Trendline Refraction */
+  /* Frosted Milky-White Translucent Glass with Trendline Refraction */
   background: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.48) 0%,
-    rgba(240, 246, 255, 0.28) 35%,
-    rgba(0, 87, 194, 0.08) 70%,
-    rgba(255, 255, 255, 0.38) 100%
+    rgba(255, 255, 255, 0.86) 0%,
+    rgba(248, 251, 255, 0.78) 50%,
+    rgba(255, 255, 255, 0.84) 100%
   );
-  -webkit-backdrop-filter: blur(24px) saturate(190%);
-  backdrop-filter: blur(24px) saturate(190%);
-  border-bottom: 1.5px solid rgba(255, 255, 255, 0.7);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  border-bottom: 1.5px solid rgba(255, 255, 255, 0.85);
   box-shadow:
     0 20px 48px -12px rgba(0, 87, 194, 0.14),
     0 4px 16px rgba(15, 23, 42, 0.03),
     inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
-    inset 0 0 20px rgba(255, 255, 255, 0.2),
+    inset 0 0 20px rgba(255, 255, 255, 0.35),
     inset 0 -1.5px 2px rgba(0, 87, 194, 0.06);
   transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 
   &.scrolled {
     background: linear-gradient(
       135deg,
-      rgba(255, 255, 255, 0.58) 0%,
-      rgba(235, 245, 255, 0.38) 40%,
-      rgba(0, 87, 194, 0.09) 75%,
-      rgba(255, 255, 255, 0.48) 100%
+      rgba(255, 255, 255, 0.92) 0%,
+      rgba(245, 249, 255, 0.86) 50%,
+      rgba(255, 255, 255, 0.90) 100%
     );
-    -webkit-backdrop-filter: blur(30px) saturate(200%);
-    backdrop-filter: blur(30px) saturate(200%);
-    border-bottom: 1.5px solid rgba(255, 255, 255, 0.85);
+    -webkit-backdrop-filter: blur(26px) saturate(190%);
+    backdrop-filter: blur(26px) saturate(190%);
+    border-bottom: 1.5px solid rgba(255, 255, 255, 0.95);
     box-shadow:
       0 24px 56px -12px rgba(0, 87, 194, 0.18),
       0 8px 24px rgba(15, 23, 42, 0.05),
       inset 0 1.5px 1px #ffffff,
-      inset 0 0 24px rgba(255, 255, 255, 0.28),
+      inset 0 0 24px rgba(255, 255, 255, 0.42),
       inset 0 -1.5px 2px rgba(0, 87, 194, 0.08);
   }
 

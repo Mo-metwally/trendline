@@ -48,14 +48,20 @@ export async function GET(request: Request) {
       );
     }
 
-    // Verify against DB via /api/v1/auth/me so stale/dropped DB sessions are rejected
-    const verifyUrl = new URL('/api/v1/auth/me', request.url);
-    const verifyRes = await fetch(verifyUrl.toString(), {
-      headers: { Authorization: `Bearer ${backendToken}` },
-      cache: 'no-store',
-    });
+    // Verify directly against PostgreSQL in-process (avoids public URL / hairpin NAT timeouts on production)
+    const { initDb } = require('@/src/serverApp');
+    const { AdminUser } = require('@/src/models');
+    await initDb();
 
-    if (!verifyRes.ok) {
+    const userId = (session.user as any).id;
+    const userEmail = session.user.email ? String(session.user.email).toLowerCase().trim() : null;
+    const admin = userId
+      ? await AdminUser.findByPk(userId, { attributes: ['id', 'is_active', 'session_id'] })
+      : userEmail
+      ? await AdminUser.findOne({ where: { email: userEmail }, attributes: ['id', 'is_active', 'session_id'] })
+      : null;
+
+    if (!admin || !admin.is_active || !admin.session_id || String(admin.session_id) !== String(sessionId)) {
       return NextResponse.json(
         { success: false, message: 'Session invalidated or expired' },
         { status: 401 }

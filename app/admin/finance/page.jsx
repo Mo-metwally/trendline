@@ -1652,7 +1652,7 @@ function FinanceLedgerContent() {
 
                         <div className="pulse-tile">
                           <FaStar className="pt-icon amber" />
-                          <strong>{catalogPulse.avg_rating || 5} ★</strong>
+                          <strong>{catalogPulse.avg_rating || 5}</strong>
                           <span>{isRtl ? 'متوسط تقييم المتجر' : 'Avg Store Rating'}</span>
                           <small>{fmtNum(catalogPulse.reviews_count)} {isRtl ? 'مراجعة مسجلة' : 'Reviews'}</small>
                         </div>

@@ -291,16 +291,16 @@
       gap: 5px;
       transition: all 0.16s ease;
 
-      &:hover,
-      &.active {
-        background: #0057C2;
-        border-color: #0057C2;
-        color: #ffffff;
-        box-shadow: 0 4px 12px rgba(0, 87, 194, 0.2);
+      &.cat-rel-chip:not(.active):not(:hover) {
+        background: #eff6ff;
       }
 
-      &.cat-rel-chip:not(.active) {
-        background: #eff6ff;
+      &:hover,
+      &.active {
+        background: var(--main-color, #0057C2);
+        border-color: var(--main-color, #0057C2);
+        color: #ffffff;
+        box-shadow: 0 4px 12px rgba(0, 87, 194, 0.2);
       }
     }
   }

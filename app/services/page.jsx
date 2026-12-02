@@ -116,7 +116,7 @@ function ServicesPageContent() {
         </nav>
 
         {/* ================= Hero Banner ================= */}
-        <div className="services-hero-banner">
+        <section className="services-hero-banner" aria-label={isRtl ? 'مقدمة الخدمات' : 'Services Overview'}>
           <div className="hero-content">
             <div className="hero-badge">
               <FaScrewdriverWrench className="badge-icon" />
@@ -126,11 +126,12 @@ function ServicesPageContent() {
             <h1>{isRtl ? 'خدمات وحلول ترندلاين المعتمدة' : 'TrendLine Enterprise Services & Solutions'}</h1>
             <p>
               {isRtl
-                ? 'فريق متخصص يقدم أحدث الحلول الهندسية لتجهيز غرف الخوادم، شبكات الفايبر، كاميرات المراقبة، وعقود الصيانة الدورية للشركات والمؤسسات بأعلى معايير الجودة والموثوقية.'
+                ? 'فريق متخصص يقدم أحدث الحلول الهندسية لتجهيز غرف الخوادم، شبكات الفايبر، كاميرات المراقبة، وعقود الصيانة الدورية للشركات والمؤسسات.'
                 : 'Specialized enterprise team delivering turnkey data center build-outs, fiber optics, smart surveillance, and SLA maintenance.'}
             </p>
+          </div>
 
-            {/* Search Input Box */}
+          <div className="hero-search-col">
             <div className="services-search-bar">
               <FaMagnifyingGlass className="search-icon" />
               <input
@@ -138,6 +139,7 @@ function ServicesPageContent() {
                 placeholder={isRtl ? 'ابحث في الخدمات الهندسية والتقنية...' : 'Search enterprise services...'}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label={isRtl ? 'ابحث في الخدمات' : 'Search services'}
               />
               {searchQuery && (
                 <button
@@ -151,7 +153,7 @@ function ServicesPageContent() {
               )}
             </div>
           </div>
-        </div>
+        </section>
 
         {/* ================= Services Grid ================= */}
         <div className="services-grid-wrapper">
@@ -240,14 +242,16 @@ function ServicesPageContent() {
 
                       {/* Actions */}
                       <div className="service-actions-row">
-                        <button
-                          type="button"
+                        <Link
+                          href={formatLangHref(
+                            `/services/${encodeURIComponent(service.slug || service.id)}`,
+                            lang
+                          )}
                           className="btn-open-details"
-                          onClick={() => setSelectedService(service)}
                         >
                           <span>{isRtl ? 'عرض تفاصيل الخدمة' : 'View Full Details'}</span>
                           {isRtl ? <FaArrowLeft size={11} /> : <FaArrowRight size={11} />}
-                        </button>
+                        </Link>
 
                         <a
                           href="https://wa.me/201281717577"

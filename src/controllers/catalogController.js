@@ -19,6 +19,11 @@ const {
 const AutoCategorizationService = require('../services/autoCategorizationService');
 const BundleService = require('../services/bundleService');
 const {
+  deleteLocalMediaFile,
+  syncSingleEntityMedia,
+  syncProductImagesMedia,
+} = require('../utils/mediaStorage');
+const {
   generateCategoryId,
   generateProductId,
   generateBundleId,
@@ -627,14 +632,15 @@ class CatalogController {
         }, { transaction: t });
       }
 
-      // Save Images
-      for (let i = 0; i < image_urls.length; i++) {
+      // Save Images (renamed to prod-cover-ID / prod-[number]-ID)
+      const canonicalUrls = await syncProductImagesMedia(product.id, [], image_urls);
+      for (let i = 0; i < canonicalUrls.length; i++) {
         const img = image_urls[i];
         await ProductImage.create({
           product_id: product.id,
-          image_url: typeof img === 'string' ? img : img.image_url,
-          alt_text_ar: img.alt_text_ar || name_ar,
-          alt_text_en: img.alt_text_en || name_en,
+          image_url: canonicalUrls[i],
+          alt_text_ar: (typeof img === 'object' && img?.alt_text_ar) || name_ar,
+          alt_text_en: (typeof img === 'object' && img?.alt_text_en) || name_en,
           is_primary: i === 0,
           sort_order: i,
         }, { transaction: t });
@@ -914,16 +920,24 @@ class CatalogController {
         });
       }
 
-      // Sync Images if provided
+      // Sync Images if provided (replace removed files & normalize to prod-cover-ID / prod-[number]-ID)
       if (Array.isArray(image_urls)) {
+        const existingImgs = await ProductImage.findAll({
+          where: { product_id: product.id },
+          attributes: ['image_url'],
+          transaction: t,
+        });
+        const oldUrls = existingImgs.map((row) => row.image_url).filter(Boolean);
+        const canonicalUrls = await syncProductImagesMedia(product.id, oldUrls, image_urls);
+
         await ProductImage.destroy({
           where: { product_id: product.id },
           transaction: t,
         });
 
-        for (let i = 0; i < image_urls.length; i++) {
+        for (let i = 0; i < canonicalUrls.length; i++) {
           const img = image_urls[i];
-          const urlStr = typeof img === 'string' ? img : img?.image_url;
+          const urlStr = canonicalUrls[i];
           if (!urlStr) continue;
           await ProductImage.create(
             {
@@ -1083,9 +1097,22 @@ class CatalogController {
   static async deleteProduct(req, res, next) {
     try {
       const { id } = req.params;
-      const product = await Product.findByPk(id);
+      const product = await Product.findByPk(id, {
+        include: [{ model: ProductImage, as: 'images', attributes: ['image_url'] }],
+      });
       if (!product) return res.status(404).json({ success: false, message: 'Product not found' });
+
+      const urlsToDelete = [
+        ...(Array.isArray(product.images) ? product.images.map((img) => img.image_url) : []),
+        ...(Array.isArray(product.video_urls) ? product.video_urls : []),
+      ];
+
       await product.destroy();
+
+      for (const u of urlsToDelete) {
+        await deleteLocalMediaFile(u);
+      }
+
       return res.status(200).json({ success: true, message: 'Product deleted successfully' });
     } catch (error) {
       next(error);
@@ -1112,7 +1139,23 @@ class CatalogController {
       } else if (action === 'unfeature') {
         await Product.update({ is_featured: false }, { where: { id: product_ids } });
       } else if (action === 'delete') {
+        const productsToDelete = await Product.findAll({
+          where: { id: product_ids },
+          include: [{ model: ProductImage, as: 'images', attributes: ['image_url'] }],
+        });
+        const urlsToDelete = [];
+        for (const p of productsToDelete) {
+          if (Array.isArray(p.images)) {
+            p.images.forEach((img) => urlsToDelete.push(img.image_url));
+          }
+          if (Array.isArray(p.video_urls)) {
+            p.video_urls.forEach((v) => urlsToDelete.push(v));
+          }
+        }
         await Product.destroy({ where: { id: product_ids } });
+        for (const u of urlsToDelete) {
+          await deleteLocalMediaFile(u);
+        }
       } else {
         return res.status(400).json({ success: false, message: 'Invalid action' });
       }
@@ -1529,11 +1572,10 @@ class CatalogController {
               const cleanBase64 = imgItem.dataBase64.replace(/^data:image\/[\w+.-]+;base64,/, '');
               const buffer = Buffer.from(cleanBase64, 'base64');
               const ext = imgItem.extension || path.extname(imgItem.filename || '') || '.webp';
-              const cleanName = path
-                .basename(imgItem.filename || `C${imgIdx + 1}`, ext)
-                .replace(/[^a-zA-Z0-9_-]/g, '_')
-                .slice(0, 25);
-              const filename = `zip_${Date.now()}_${cleanName}_${imgIdx}${ext}`;
+              const filename =
+                imgIdx === 0
+                  ? `prod-cover-${product.id}${ext}`
+                  : `prod-${imgIdx}-${product.id}${ext}`;
               const filePath = path.join(uploadsDir, filename);
               fs.writeFileSync(filePath, buffer);
               imageUrl = `/uploads/products/${filename}`;
@@ -1784,6 +1826,10 @@ class CatalogController {
 
       const isSub = !!parent_id;
       const categoryId = await generateCategoryId(isSub, { Category }, t);
+      const catPrefix = isSub ? 'supCat' : 'cat';
+
+      const finalImageUrl = await syncSingleEntityMedia(null, image_url, 'categories', `${catPrefix}-${categoryId}`);
+      const finalIconUrl = await syncSingleEntityMedia(null, icon_url, 'categories', `${catPrefix}-icon-${categoryId}`);
 
       const category = await Category.create({
         id: categoryId,
@@ -1793,8 +1839,8 @@ class CatalogController {
         slug,
         description_ar,
         description_en,
-        icon_url,
-        image_url,
+        icon_url: finalIconUrl,
+        image_url: finalImageUrl,
         starting_price,
         show_in_home_grid: !!show_in_home_grid,
         sort_order: sort_order || 0,
@@ -2023,15 +2069,27 @@ class CatalogController {
         return res.status(400).json({ success: false, message: 'Category cannot be its own parent' });
       }
 
+      const nextParentId = parent_id !== undefined ? (parent_id ? parent_id : null) : category.parent_id;
+      const catPrefix = nextParentId ? 'supCat' : 'cat';
+
+      const nextImageUrl =
+        image_url !== undefined
+          ? await syncSingleEntityMedia(category.image_url, image_url, 'categories', `${catPrefix}-${category.id}`)
+          : category.image_url;
+      const nextIconUrl =
+        icon_url !== undefined
+          ? await syncSingleEntityMedia(category.icon_url, icon_url, 'categories', `${catPrefix}-icon-${category.id}`)
+          : category.icon_url;
+
       await category.update({
-        parent_id: parent_id !== undefined ? (parent_id ? parent_id : null) : category.parent_id,
+        parent_id: nextParentId,
         name_ar: name_ar || category.name_ar,
         name_en: name_en || category.name_en,
         slug: slug || category.slug,
         description_ar: description_ar !== undefined ? description_ar : category.description_ar,
         description_en: description_en !== undefined ? description_en : category.description_en,
-        icon_url: icon_url !== undefined ? icon_url : category.icon_url,
-        image_url: image_url !== undefined ? image_url : category.image_url,
+        icon_url: nextIconUrl,
+        image_url: nextImageUrl,
         starting_price: starting_price !== undefined ? starting_price : category.starting_price,
         show_in_home_grid: show_in_home_grid !== undefined ? !!show_in_home_grid : category.show_in_home_grid,
         sort_order: sort_order !== undefined ? Number(sort_order) : category.sort_order,
@@ -2118,6 +2176,9 @@ class CatalogController {
         { where: { parent_id: id }, transaction: t }
       );
 
+      const oldCategoryImage = category.image_url;
+      const oldCategoryIcon = category.icon_url;
+
       // Remove tag mappings
       await CategoryTag.destroy({ where: { category_id: id }, transaction: t });
 
@@ -2125,6 +2186,9 @@ class CatalogController {
       await category.destroy({ transaction: t });
 
       await t.commit();
+
+      await deleteLocalMediaFile(oldCategoryImage);
+      await deleteLocalMediaFile(oldCategoryIcon);
 
       return res.status(200).json({
         success: true,
@@ -2215,6 +2279,12 @@ class CatalogController {
         is_active: is_active !== undefined ? !!is_active : true,
         sort_order: Number(sort_order) || 0,
       });
+
+      const canonicalLogo = await syncSingleEntityMedia(null, brand.logo_url, 'brands', `brand-${brand.id}`);
+      if (canonicalLogo && canonicalLogo !== brand.logo_url) {
+        await brand.update({ logo_url: canonicalLogo });
+      }
+
       return res.status(201).json({ success: true, data: brand });
     } catch (error) {
       next(error);
@@ -2233,7 +2303,9 @@ class CatalogController {
       if (name_ar !== undefined) updateData.name_ar = name_ar.trim();
       if (name_en !== undefined) updateData.name_en = name_en.trim();
       if (slug !== undefined) updateData.slug = slug.trim();
-      if (logo_url !== undefined) updateData.logo_url = logo_url;
+      if (logo_url !== undefined) {
+        updateData.logo_url = await syncSingleEntityMedia(brand.logo_url, logo_url, 'brands', `brand-${brand.id}`);
+      }
       if (description_ar !== undefined) updateData.description_ar = description_ar;
       if (description_en !== undefined) updateData.description_en = description_en;
       if (website_url !== undefined) updateData.website_url = website_url;
@@ -2261,7 +2333,9 @@ class CatalogController {
         // Disassociate products from this brand
         await Product.update({ brand_id: null }, { where: { brand_id: id } });
       }
+      const oldBrandLogo = brand.logo_url;
       await brand.destroy();
+      await deleteLocalMediaFile(oldBrandLogo);
       return res.status(200).json({ success: true, message: 'Brand deleted successfully' });
     } catch (error) {
       next(error);

@@ -619,7 +619,15 @@ function TrackOrderContent() {
                 </div>
                 <div className="order-timestamp">
                   <span>{isRtl ? 'تاريخ تسجيل الطلب:' : 'Date Placed:'}</span>
-                  <strong>{new Date(selectedOrder.created_at).toLocaleDateString('ar-EG', { dateStyle: 'full' })}</strong>
+                  <strong>
+                    {(() => {
+                      const raw = selectedOrder.created_at || selectedOrder.createdAt;
+                      const d = raw ? new Date(raw) : null;
+                      return d && !Number.isNaN(d.getTime())
+                        ? d.toLocaleDateString(isRtl ? 'ar-EG' : 'en-US', { dateStyle: 'full' })
+                        : '—';
+                    })()}
+                  </strong>
                 </div>
               </div>
 
@@ -747,7 +755,13 @@ function TrackOrderContent() {
                   <div className="step-content">
                     <span className="step-title">{isRtl ? 'تم استلام الطلب' : 'Received'}</span>
                     <span className="step-time">
-                      {new Date(selectedOrder.created_at).toLocaleDateString('ar-EG', { month: 'short', day: 'numeric' })}
+                      {(() => {
+                        const raw = selectedOrder.created_at || selectedOrder.createdAt;
+                        const d = raw ? new Date(raw) : null;
+                        return d && !Number.isNaN(d.getTime())
+                          ? d.toLocaleDateString(isRtl ? 'ar-EG' : 'en-US', { month: 'short', day: 'numeric' })
+                          : '—';
+                      })()}
                     </span>
                   </div>
                 </div>
@@ -980,7 +994,13 @@ function TrackOrderContent() {
                       <div key={item.id} className="item-row-card">
                         <div className="item-img-box">
                           <img
-                            src="/assets/placeholder-tech.png"
+                            src={
+                              item?.product?.images?.find((img) => img.is_primary)?.image_url ||
+                              item?.product?.images?.[0]?.image_url ||
+                              item?.product_image ||
+                              item?.image_url ||
+                              '/assets/placeholder-tech.png'
+                            }
                             alt={itemName}
                           />
                         </div>
@@ -1168,11 +1188,26 @@ function TrackOrderContent() {
               </div>
 
               <div className="modal-items-list">
-                {editableItems.map((it) => (
+                {editableItems.map((it) => {
+                  const thumbUrl =
+                    it?.product?.images?.find((img) => img.is_primary)?.image_url ||
+                    it?.product?.images?.[0]?.image_url ||
+                    it?.product_image ||
+                    it?.image_url ||
+                    '/assets/placeholder-tech.png';
+                  const itemTitle = isRtl
+                    ? it.item_name_snapshot_ar || it.product?.name_ar || it.product?.name_en
+                    : it.item_name_snapshot_en || it.product?.name_en || it.item_name_snapshot_ar || it.product?.name_ar;
+
+                  return (
                   <div key={it.id} className="modal-item-tile">
+                    <div className="it-thumb">
+                      <img src={thumbUrl} alt={itemTitle || ''} />
+                    </div>
+
                     <div className="it-details">
-                      <h4>{it.item_name_snapshot_ar || it.product?.name_ar}</h4>
-                      <span className="it-price">{Number(it.unit_price).toLocaleString()} ج.م للقطعة</span>
+                      <h4>{itemTitle}</h4>
+                      <span className="it-price">{Number(it.unit_price).toLocaleString()} {isRtl ? 'ج.م للقطعة' : 'EGP / unit'}</span>
                     </div>
 
                     <div className="it-qty-controls">
@@ -1196,10 +1231,11 @@ function TrackOrderContent() {
                     </div>
 
                     <div className="it-line-total">
-                      {(it.quantity * Number(it.unit_price)).toLocaleString()} ج.م
+                      {(it.quantity * Number(it.unit_price)).toLocaleString()} {isRtl ? 'ج.م' : 'EGP'}
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="modal-actions-bar">

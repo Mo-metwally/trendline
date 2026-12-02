@@ -14,7 +14,7 @@ const nextConfig: NextConfig = {
     'helmet',
     'nodemailer',
   ],
-  reactCompiler: true,
+  reactCompiler: false,
   output: "standalone",
 
   images: {

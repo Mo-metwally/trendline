@@ -80,6 +80,7 @@ export default function AdminLoginPage() {
           headers: localToken ? { Authorization: `Bearer ${localToken}` } : {},
           credentials: 'include',
           cache: 'no-store',
+          signal: AbortSignal.timeout(5000),
         });
 
         if (res.ok) {
@@ -142,7 +143,11 @@ export default function AdminLoginPage() {
       const tokenData = await tokenRes.json().catch(() => ({}));
 
       if (!tokenRes.ok || !tokenData?.token) {
-        setErrorMessage(t.loginFailed);
+        setErrorMessage(
+          lang === 'ar'
+            ? 'تعذر مزامنة جلسة الدخول مع السيرفر، يرجى المحاولة مرة أخرى.'
+            : 'Failed to sync login session with server. Please try again.'
+        );
         setLoading(false);
         return;
       }

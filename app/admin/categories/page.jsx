@@ -1063,7 +1063,10 @@ export default function AdminCategoriesPage() {
                                               {renderCategoryIcon(parentObj.icon_url)}
                                             </div>
                                             <div className="sub-mini-text">
-                                              <strong>⭐ {parentObj.name_ar}</strong>
+                                              <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                                <FaStar style={{ color: '#f59e0b', fontSize: 12 }} />
+                                <span>{parentObj.name_ar}</span>
+                              </strong>
                                               <span>/{parentObj.slug}</span>
                                             </div>
                                           </div>
@@ -1164,7 +1167,10 @@ export default function AdminCategoriesPage() {
                             {renderCategoryIcon(main.icon_url)}
                           </div>
                           <div className="category-name-meta">
-                            <span className="name-ar">⭐ {main.name_ar}</span>
+                            <span className="name-ar" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                              <FaStar style={{ color: '#f59e0b', fontSize: 12 }} />
+                              <span>{main.name_ar}</span>
+                            </span>
                             <span className="name-en">{main.name_en} (/{main.slug})</span>
                           </div>
                         </div>
