@@ -46,6 +46,11 @@ const AdminUser = sequelize.define('AdminUser', {
     type: DataTypes.STRING(64),
     allowNull: true,
   },
+  active_sessions: {
+    type: DataTypes.JSONB,
+    allowNull: false,
+    defaultValue: [],
+  },
 }, {
   tableName: 'admin_users',
   indexes: [

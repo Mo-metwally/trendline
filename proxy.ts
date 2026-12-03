@@ -8,14 +8,20 @@ const AUTH_COOKIE_NAMES = [
   '__Secure-next-auth.session-token',
 ];
 
-function clearStaleAuthCookies(response: NextResponse) {
+function clearStaleAuthCookies(response: NextResponse, isHttps: boolean) {
   for (const name of AUTH_COOKIE_NAMES) {
-    response.cookies.set(name, '', { path: '/', maxAge: 0 });
+    if (name.startsWith('__Secure-')) {
+      if (isHttps) {
+        response.cookies.set(name, '', { path: '/', maxAge: 0, secure: true, httpOnly: true, sameSite: 'lax' });
+      }
+    } else {
+      response.cookies.set(name, '', { path: '/', maxAge: 0 });
+    }
   }
   return response;
 }
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // 1. If someone accesses /login, redirect permanently to /admin/login
@@ -33,11 +39,16 @@ export async function middleware(request: NextRequest) {
 
   if (hasAnyAuthCookie) {
     const port = process.env.PORT || '3000';
+    const envBases = [process.env.INTERNAL_API_URL, process.env.NEXTAUTH_URL]
+      .filter((u): u is string => Boolean(u && u.trim()))
+      .map((u) => `${u.replace(/\/+$/, '')}/api/v1/auth/me`);
+
     const candidateVerifyUrls = Array.from(
       new Set([
         `http://127.0.0.1:${port}/api/v1/auth/me`,
         `http://localhost:${port}/api/v1/auth/me`,
         `http://[::1]:${port}/api/v1/auth/me`,
+        ...envBases,
         new URL('/api/v1/auth/me', request.url).toString(),
       ])
     );
@@ -74,6 +85,10 @@ export async function middleware(request: NextRequest) {
     }
   }
 
+  const isHttps =
+    request.nextUrl.protocol === 'https:' ||
+    request.headers.get('x-forwarded-proto') === 'https';
+
   // 2. Admin Login page rules:
   if (pathname === '/admin/login') {
     if (isAuthenticated) {
@@ -82,7 +97,7 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(url);
     }
     const res = NextResponse.next();
-    return hadStaleCookie ? clearStaleAuthCookies(res) : res;
+    return hadStaleCookie ? clearStaleAuthCookies(res, isHttps) : res;
   }
 
   // 3. Protected /admin routes rules:
@@ -91,7 +106,7 @@ export async function middleware(request: NextRequest) {
       const url = request.nextUrl.clone();
       url.pathname = '/admin/login';
       const res = NextResponse.redirect(url);
-      return hadStaleCookie ? clearStaleAuthCookies(res) : res;
+      return hadStaleCookie ? clearStaleAuthCookies(res, isHttps) : res;
     }
     return NextResponse.next();
   }

@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { signIn, useSession } from 'next-auth/react';
+import { signIn, signOut, useSession } from 'next-auth/react';
 import { getApiHost } from '@/src/utils/apiConfig';
 import './Login.scss';
 
@@ -19,6 +19,7 @@ export default function AdminLoginPage() {
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
+  const hasVerifiedRef = useRef(false);
 
   // Dual language strings
   const t = {
@@ -58,9 +59,10 @@ export default function AdminLoginPage() {
     },
   }[lang];
 
-  // Reverse Protection: Only redirect to /admin if server confirms session is valid in DB
+  // Reverse Protection: Run once after session status settles; only redirect to /admin if server confirms valid DB session
   useEffect(() => {
-    if (status === 'loading') return;
+    if (status === 'loading' || hasVerifiedRef.current) return;
+    hasVerifiedRef.current = true;
     let cancelled = false;
 
     async function verifyExistingSession() {
@@ -88,15 +90,21 @@ export default function AdminLoginPage() {
           return;
         }
       } catch {
-        // Ignore network errors and show login form
+        // Ignore network/timeout errors and show login form
       }
 
-      // Session is invalid/stale -> clear localStorage and let user log in cleanly
+      // Session is invalid/stale -> clear localStorage & NextAuth cookie once so no loop occurs
       try {
         localStorage.removeItem('trendline_admin_token');
         localStorage.removeItem('admin_token');
         localStorage.removeItem('trendline_admin_user');
       } catch {}
+
+      if (status === 'authenticated') {
+        try {
+          await signOut({ redirect: false });
+        } catch {}
+      }
 
       if (!cancelled) {
         setCheckingAuth(false);

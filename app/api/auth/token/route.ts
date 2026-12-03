@@ -56,12 +56,19 @@ export async function GET(request: Request) {
     const userId = (session.user as any).id;
     const userEmail = session.user.email ? String(session.user.email).toLowerCase().trim() : null;
     const admin = userId
-      ? await AdminUser.findByPk(userId, { attributes: ['id', 'is_active', 'session_id'] })
+      ? await AdminUser.findByPk(userId, { attributes: ['id', 'is_active', 'session_id', 'active_sessions'] })
       : userEmail
-      ? await AdminUser.findOne({ where: { email: userEmail }, attributes: ['id', 'is_active', 'session_id'] })
+      ? await AdminUser.findOne({ where: { email: userEmail }, attributes: ['id', 'is_active', 'session_id', 'active_sessions'] })
       : null;
 
-    if (!admin || !admin.is_active || !admin.session_id || String(admin.session_id) !== String(sessionId)) {
+    const activeSessions = Array.isArray(admin?.active_sessions) ? admin.active_sessions : [];
+    const isValidSession =
+      admin &&
+      admin.is_active &&
+      (activeSessions.some((s: any) => String(s) === String(sessionId)) ||
+        (admin.session_id && String(admin.session_id) === String(sessionId)));
+
+    if (!isValidSession) {
       return NextResponse.json(
         { success: false, message: 'Session invalidated or expired' },
         { status: 401 }

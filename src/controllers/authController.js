@@ -57,11 +57,17 @@ class AuthController {
         });
       }
 
-      // Rotate session_id on every login so old/stale tokens are invalidated
+      // Add a new session_id for this device without kicking out other active devices
       const sessionId = crypto.randomUUID();
-      await admin.update({ last_login_at: new Date(), session_id: sessionId });
+      const prevSessions = Array.isArray(admin.active_sessions) ? admin.active_sessions : [];
+      const nextSessions = [...prevSessions.filter(Boolean), sessionId].slice(-25);
+      await admin.update({
+        last_login_at: new Date(),
+        session_id: sessionId,
+        active_sessions: nextSessions,
+      });
 
-      const token = generateToken(admin);
+      const token = generateToken({ ...admin.toJSON(), session_id: sessionId });
 
       return res.status(200).json({
         success: true,
@@ -109,8 +115,14 @@ class AuthController {
       }
 
       const sessionId = crypto.randomUUID();
-      await admin.update({ last_login_at: new Date(), session_id: sessionId });
-      const token = generateToken(admin);
+      const prevSessions = Array.isArray(admin.active_sessions) ? admin.active_sessions : [];
+      const nextSessions = [...prevSessions.filter(Boolean), sessionId].slice(-25);
+      await admin.update({
+        last_login_at: new Date(),
+        session_id: sessionId,
+        active_sessions: nextSessions,
+      });
+      const token = generateToken({ ...admin.toJSON(), session_id: sessionId });
 
       return res.status(200).json({
         id: admin.id.toString(),
@@ -133,7 +145,19 @@ class AuthController {
   static async logout(req, res, next) {
     try {
       if (req.user) {
-        await req.user.update({ session_id: null });
+        const currentSid = req.currentSessionId ? String(req.currentSessionId) : null;
+        const prevSessions = Array.isArray(req.user.active_sessions) ? req.user.active_sessions : [];
+        const remainingSessions = currentSid
+          ? prevSessions.filter((s) => String(s) !== currentSid)
+          : [];
+        const nextPrimarySid =
+          req.user.session_id && String(req.user.session_id) === currentSid
+            ? remainingSessions[remainingSessions.length - 1] || null
+            : req.user.session_id;
+        await req.user.update({
+          active_sessions: remainingSessions,
+          session_id: nextPrimarySid,
+        });
       }
       return res.status(200).json({
         success: true,

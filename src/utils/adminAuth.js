@@ -23,7 +23,9 @@ export async function forceAdminLogout(redirectUrl = '/admin/login') {
     document.cookie = `token=; path=/; ${expire}`;
     document.cookie = `trendline_token=; path=/; ${expire}`;
     document.cookie = `next-auth.session-token=; path=/; ${expire}`;
-    document.cookie = `__Secure-next-auth.session-token=; path=/; ${expire}`;
+    if (typeof window !== 'undefined' && window.location.protocol === 'https:') {
+      document.cookie = `__Secure-next-auth.session-token=; path=/; ${expire} Secure;`;
+    }
   }
 
   if (typeof window !== 'undefined') {
