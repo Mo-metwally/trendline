@@ -1,13 +1,14 @@
 import { getApiHost } from './apiConfig';
+import { CONTACT_EMAIL } from './siteConfig';
 
 export const SEO_BRAND = {
   siteUrl: (process.env.NEXT_PUBLIC_SITE_URL || 'https://trendlineeg.com').replace(/\/+$/, ''),
-  siteNameAr: 'ترندلاين | TrendLine eg',
+  siteNameAr: 'ترندلاين | Trendline Systems eg',
   siteNameEn: 'TrendLine eg',
   shortBrandAr: 'ترندلاين TrendLine',
   phone: '+201281717577',
   displayPhone: '+0201281717577',
-  email: 'ahmed.sayed@trendlineeg.com',
+  email: CONTACT_EMAIL,
   addressAr:
     'متجر صابر - الطابق السفلي - مول البستان - 5 شارع يوسف الجندي - باب اللوق، القاهرة | ١٦٧ شارع التحرير - باب اللوق - وسط البلد، القاهرة',
   streetAddressAr: 'متجر صابر - الطابق السفلي - مول البستان - 5 شارع يوسف الجندي - باب اللوق',
@@ -240,21 +241,21 @@ export function buildPageMetadata({
     },
     robots: noIndex
       ? {
-          index: false,
-          follow: false,
-          googleBot: { index: false, follow: false },
-        }
+        index: false,
+        follow: false,
+        googleBot: { index: false, follow: false },
+      }
       : {
+        index: true,
+        follow: true,
+        googleBot: {
           index: true,
           follow: true,
-          googleBot: {
-            index: true,
-            follow: true,
-            'max-image-preview': 'large',
-            'max-snippet': -1,
-            'max-video-preview': -1,
-          },
+          'max-image-preview': 'large',
+          'max-snippet': -1,
+          'max-video-preview': -1,
         },
+      },
   };
 }
 
@@ -543,28 +544,28 @@ export function buildProductSeo(product, rawId = '', rawSlug = '') {
     ...(product.barcode && String(product.barcode).length >= 8 ? { gtin: String(product.barcode) } : {}),
     ...(brandAr || brandEn
       ? {
-          brand: {
-            '@type': 'Brand',
-            name: brandEn || brandAr,
-          },
-        }
+        brand: {
+          '@type': 'Brand',
+          name: brandEn || brandAr,
+        },
+      }
       : {
-          brand: {
-            '@type': 'Brand',
-            name: 'Trendline',
-          },
-        }),
+        brand: {
+          '@type': 'Brand',
+          name: 'Trendline',
+        },
+      }),
     ...(primaryCategory?.name_ar ? { category: primaryCategory.name_ar } : {}),
     ...(ratingAvg > 0 && reviewsCount > 0
       ? {
-          aggregateRating: {
-            '@type': 'AggregateRating',
-            ratingValue: ratingAvg.toFixed(1),
-            reviewCount: reviewsCount,
-            bestRating: '5',
-            worstRating: '1',
-          },
-        }
+        aggregateRating: {
+          '@type': 'AggregateRating',
+          ratingValue: ratingAvg.toFixed(1),
+          reviewCount: reviewsCount,
+          bestRating: '5',
+          worstRating: '1',
+        },
+      }
       : {}),
     offers: {
       '@type': 'Offer',
@@ -743,12 +744,12 @@ export function buildCategorySeo(category, categoryProducts = [], rawId = '', ra
           isPartOf: { '@id': `${SEO_BRAND.siteUrl}/#website` },
           ...(itemListElements.length > 0
             ? {
-                mainEntity: {
-                  '@type': 'ItemList',
-                  numberOfItems: productsCount || itemListElements.length,
-                  itemListElement: itemListElements,
-                },
-              }
+              mainEntity: {
+                '@type': 'ItemList',
+                numberOfItems: productsCount || itemListElements.length,
+                itemListElement: itemListElements,
+              },
+            }
             : {}),
         },
         {
@@ -786,12 +787,12 @@ export function buildCatalogJsonLd({ title, description, path, items = [], bread
         isPartOf: { '@id': `${SEO_BRAND.siteUrl}/#website` },
         ...(itemListElement.length > 0
           ? {
-              mainEntity: {
-                '@type': 'ItemList',
-                numberOfItems: itemListElement.length,
-                itemListElement,
-              },
-            }
+            mainEntity: {
+              '@type': 'ItemList',
+              numberOfItems: itemListElement.length,
+              itemListElement,
+            },
+          }
           : {}),
       },
       {

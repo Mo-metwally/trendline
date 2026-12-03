@@ -2,8 +2,13 @@ const bcrypt = require('bcryptjs');
 const { AdminUser } = require('../models');
 
 const seedSuperAdmin = async () => {
-  const email = (process.env.DEFAULT_SUPERADMIN_EMAIL || 'ahmed.sayed@trendlineeg.com').toLowerCase().trim();
-  const rawPassword = process.env.DEFAULT_SUPERADMIN_PASSWORD || 'trendlineeg@01009770207';
+  const email = (process.env.DEFAULT_SUPERADMIN_EMAIL || '').toLowerCase().trim();
+  const rawPassword = (process.env.DEFAULT_SUPERADMIN_PASSWORD || '').trim();
+
+  if (!email || !rawPassword) {
+    console.warn('⚠️ Skipping Super Admin seeder: DEFAULT_SUPERADMIN_EMAIL and DEFAULT_SUPERADMIN_PASSWORD must be set in .env');
+    return;
+  }
 
   const existing = await AdminUser.findOne({ where: { email } });
 

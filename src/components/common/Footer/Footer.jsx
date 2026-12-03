@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { CONTACT_EMAIL } from '@/src/utils/siteConfig';
 import {
   FaTruckFast,
   FaAward,
@@ -102,7 +103,7 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
 
   const copyEmailAddress = (e) => {
     e.preventDefault();
-    navigator.clipboard.writeText('ahmed.sayed@trendlineeg.com');
+    navigator.clipboard.writeText(CONTACT_EMAIL);
     setCopiedEmail(true);
     setTimeout(() => setCopiedEmail(false), 2500);
   };
@@ -426,13 +427,13 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
 
                 {/* 3. Official Email */}
                 <div className="mc-item">
-                  <a href="mailto:ahmed.sayed@trendlineeg.com" className="mc-main-link">
+                  <a href={`mailto:${CONTACT_EMAIL}`} className="mc-main-link">
                     <span className="mc-icon email">
                       <FaEnvelope size={15} />
                     </span>
                     <span className="mc-text">
                       <span className="mc-label">{isRtl ? 'البريد الإلكتروني وعروض الأسعار' : 'Email & Corporate Quotes'}</span>
-                      <strong className="mc-value" dir="ltr">ahmed.sayed@trendlineeg.com</strong>
+                      <strong className="mc-value" dir="ltr">{CONTACT_EMAIL}</strong>
                     </span>
                   </a>
                   <button
@@ -867,8 +868,8 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
                   <FaEnvelope className="cs-icon" size={13} />
                   <div>
                     <span className="cs-lbl">{isRtl ? 'البريد:' : 'Email:'}</span>
-                    <a href="mailto:ahmed.sayed@trendlineeg.com" dir="ltr">
-                      ahmed.sayed@trendlineeg.com
+                    <a href={`mailto:${CONTACT_EMAIL}`} dir="ltr">
+                      {CONTACT_EMAIL}
                     </a>
                   </div>
                 </li>
@@ -972,7 +973,7 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
           <div className="footer-legal-bottom">
             <p className="copyright-txt" suppressHydrationWarning>
               {`© 2019 - ${currentYear} `}
-              <strong>TrendLine eg</strong>.{' '}
+              <strong>Trendline Systems eg</strong>.{' '}
               {isRtl ? 'جميع الحقوق محفوظة.' : 'All rights reserved.'}
             </p>
 

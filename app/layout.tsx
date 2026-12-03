@@ -24,10 +24,14 @@ export const metadata: Metadata = {
   publisher: 'TrendLine eg',
   category: 'technology',
   icons: {
-    icon: [{ url: '/favicon.ico', type: 'image/x-icon' }],
+    icon: [
+      { url: '/favicon-96x96.png', sizes: '96x96', type: 'image/png' },
+      { url: '/favicon.svg', type: 'image/svg+xml' },
+    ],
     shortcut: ['/favicon.ico'],
-    apple: [{ url: '/assets/logo.png' }],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180' }],
   },
+  manifest: '/site.webmanifest',
   alternates: buildAlternates('/'),
   formatDetection: {
     email: false,

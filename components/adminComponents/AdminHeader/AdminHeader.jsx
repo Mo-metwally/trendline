@@ -2,10 +2,11 @@
 
 import React from 'react';
 import { useRouter } from 'next/navigation';
+import { CONTACT_EMAIL } from '@/src/utils/siteConfig';
 import './AdminHeader.scss';
 
 export default function AdminHeader({
-  adminUser = { name: 'Ahmed Sayed', email: 'ahmed.sayed@trendlineeg.com', role: 'SUPER_ADMIN' },
+  adminUser = { name: 'Ahmed Sayed', email: CONTACT_EMAIL, role: 'SUPER_ADMIN' },
   lang = 'ar',
   onToggleLanguage,
   onToggleSidebar,

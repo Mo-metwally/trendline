@@ -1,9 +1,12 @@
 const nodemailer = require('nodemailer');
 
+const getSenderEmail = () =>
+  process.env.USER_EMAIL || process.env.CONTACT_EMAIL || 'sales@trendlineeg.com';
+
 function createSmtpTransporter(overridePass = null) {
   const port = parseInt(process.env.EMAIL_PORT, 10) || 465;
   const host = process.env.EMAIL_HOST || 'smtp.zoho.com';
-  const user = process.env.USER_EMAIL || 'trendLine@trenline.com';
+  const user = getSenderEmail();
   const pass = overridePass !== null ? overridePass : (process.env.USER_PASSWORD || '');
 
   return nodemailer.createTransport({
@@ -212,13 +215,13 @@ function buildOrderReceiptEmailHtml(order, items = [], statusKey = 'new', extraI
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 20px 0 24px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 10px;">
         <tr>
           ${stepLabels
-            .map((lbl, idx) => {
-              const stepNum = idx + 1;
-              const done = stepNum <= theme.stepIndex;
-              const circleBg = done ? theme.accentColor : '#e2e8f0';
-              const circleColor = done ? '#ffffff' : '#64748b';
-              const textColor = done ? '#0f172a' : '#94a3b8';
-              return `
+        .map((lbl, idx) => {
+          const stepNum = idx + 1;
+          const done = stepNum <= theme.stepIndex;
+          const circleBg = done ? theme.accentColor : '#e2e8f0';
+          const circleColor = done ? '#ffffff' : '#64748b';
+          const textColor = done ? '#0f172a' : '#94a3b8';
+          return `
                 <td width="25%" align="center" style="vertical-align: top;">
                   <div style="width: 28px; height: 28px; line-height: 28px; border-radius: 50%; background: ${circleBg}; color: ${circleColor}; font-weight: bold; font-size: 13px; margin: 0 auto 6px;">
                     ${done && stepNum < theme.stepIndex ? '✓' : stepNum}
@@ -226,8 +229,8 @@ function buildOrderReceiptEmailHtml(order, items = [], statusKey = 'new', extraI
                   <div style="font-size: 11px; font-weight: 700; color: ${textColor};">${lbl}</div>
                 </td>
               `;
-            })
-            .join('')}
+        })
+        .join('')}
         </tr>
       </table>
     `
@@ -327,10 +330,9 @@ function buildOrderReceiptEmailHtml(order, items = [], statusKey = 'new', extraI
                         </tr>
                       </thead>
                       <tbody>
-                        ${
-                          itemsRowsHtml ||
-                          `<tr><td colspan="4" style="padding: 16px; text-align: center; color: #64748b; font-size: 13px;">تفاصيل الطلب مسجلة برقم #${orderCode}</td></tr>`
-                        }
+                        ${itemsRowsHtml ||
+    `<tr><td colspan="4" style="padding: 16px; text-align: center; color: #64748b; font-size: 13px;">تفاصيل الطلب مسجلة برقم #${orderCode}</td></tr>`
+    }
                       </tbody>
                     </table>
 
@@ -341,9 +343,8 @@ function buildOrderReceiptEmailHtml(order, items = [], statusKey = 'new', extraI
                           <td style="padding: 5px 0; font-size: 13.5px; color: #475569;">المجموع الفرعي للمنتجات:</td>
                           <td align="left" style="padding: 5px 0; font-size: 13.5px; font-weight: 700; color: #0f172a;">${formatMoney(subtotal)} ج.م</td>
                         </tr>
-                        ${
-                          discount > 0
-                            ? `
+                        ${discount > 0
+      ? `
                         <tr>
                           <td style="padding: 5px 0; font-size: 13.5px; color: #059669; font-weight: 700;">
                             قيمة الخصم ${order.coupon_code ? `(كوبون ${escapeHtml(order.coupon_code)})` : ''}:
@@ -353,18 +354,17 @@ function buildOrderReceiptEmailHtml(order, items = [], statusKey = 'new', extraI
                           </td>
                         </tr>
                         `
-                            : ''
-                        }
+      : ''
+    }
                         <tr>
                           <td style="padding: 5px 0; font-size: 13.5px; color: #475569;">مصاريف الشحن والتوصيل:</td>
                           <td align="left" style="padding: 5px 0; font-size: 13.5px; font-weight: 800; color: ${isNewPendingShipping ? '#b45309' : '#0f172a'};">
-                            ${
-                              isNewPendingShipping
-                                ? 'تُحدد عند تأكيد الطلب حسب المنطقة والوزن'
-                                : shippingFee === 0
-                                ? 'شحن مجاني (0 ج.م)'
-                                : `${formatMoney(shippingFee)} ج.م`
-                            }
+                            ${isNewPendingShipping
+      ? 'تُحدد عند تأكيد الطلب حسب المنطقة والوزن'
+      : shippingFee === 0
+        ? 'شحن مجاني (0 ج.م)'
+        : `${formatMoney(shippingFee)} ج.م`
+    }
                           </td>
                         </tr>
                         <tr>
@@ -402,16 +402,15 @@ function buildOrderReceiptEmailHtml(order, items = [], statusKey = 'new', extraI
                           ${escapeHtml(order.governorate || '')}${order.city ? ` - ${escapeHtml(order.city)}` : ''} — ${escapeHtml(order.street_address || '')}
                         </td>
                       </tr>
-                      ${
-                        order.landmark
-                          ? `
+                      ${order.landmark
+      ? `
                       <tr>
                         <td style="padding: 4px 0; color: #64748b;">علامة مميزة:</td>
                         <td style="padding: 4px 0; font-weight: 700; color: #0057C2;">${escapeHtml(order.landmark)}</td>
                       </tr>
                       `
-                          : ''
-                      }
+      : ''
+    }
                       <tr>
                         <td style="padding: 4px 0; color: #64748b;">طريقة الدفع:</td>
                         <td style="padding: 4px 0; font-weight: 700;">${getPaymentMethodLabelAr(order.payment_method)}</td>
@@ -433,7 +432,7 @@ function buildOrderReceiptEmailHtml(order, items = [], statusKey = 'new', extraI
                 <td style="background-color: #061228; padding: 20px 28px; text-align: center; color: #94a3b8; font-size: 12px; line-height: 1.6;">
                   <div style="color: #ffffff; font-weight: 700; margin-bottom: 4px;">TrendLine eg — ترندلاين</div>
                   <div>كود الطلب المرجعي: <strong style="color: #93c5fd;">#${orderCode}</strong></div>
-                  <div style="margin-top: 6px; color: #64748b;">&copy; ${new Date().getFullYear()} TrendLine eg. جميع الحقوق محفوظة.</div>
+                  <div style="margin-top: 6px; color: #64748b;">&copy; ${new Date().getFullYear()} Trendline Systems eg. جميع الحقوق محفوظة.</div>
                 </td>
               </tr>
             </table>
@@ -450,7 +449,7 @@ class EmailService {
    * Send an OTP email to an admin user for password recovery.
    */
   static async sendOtpEmail(toEmail, otpCode, adminName = 'Admin') {
-    const senderEmail = process.env.USER_EMAIL || 'trendLine@trenline.com';
+    const senderEmail = getSenderEmail();
     const mailOptions = {
       from: `"TrendLine eg Security" <${senderEmail}>`,
       to: toEmail,
@@ -488,7 +487,7 @@ class EmailService {
     const toEmail = order?.customer_email ? String(order.customer_email).trim() : '';
     if (!toEmail) return { success: false, skipped: true };
 
-    const senderEmail = process.env.USER_EMAIL || 'trendLine@trenline.com';
+    const senderEmail = getSenderEmail();
     const orderCode = order.order_number || order.id;
     const html = buildOrderReceiptEmailHtml(order, items, 'new');
 
@@ -507,7 +506,7 @@ class EmailService {
     const toEmail = order?.customer_email ? String(order.customer_email).trim() : '';
     if (!toEmail) return { success: false, skipped: true };
 
-    const senderEmail = process.env.USER_EMAIL || 'trendLine@trenline.com';
+    const senderEmail = getSenderEmail();
     const orderCode = order.order_number || order.id;
     const theme = STATUS_EMAIL_THEMES[newStatus] || STATUS_EMAIL_THEMES.processing;
     const html = buildOrderReceiptEmailHtml(order, items, newStatus, extraInfo);
@@ -579,7 +578,7 @@ class EmailService {
     };
 
     const meta = RMA_EMAIL_MAP[newRmaStatus] || RMA_EMAIL_MAP.requested;
-    const senderEmail = process.env.USER_EMAIL || 'trendLine@trenline.com';
+    const senderEmail = getSenderEmail();
     const orderCode = escapeHtml(order.order_number || order.id);
     const rmaCode = escapeHtml(rma.rma_number || rma.id);
     const customerName = escapeHtml(order.customer_name || 'عميلنا العزيز');

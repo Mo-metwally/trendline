@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { forceAdminLogout } from '@/src/utils/adminAuth';
+import { CONTACT_EMAIL } from '@/src/utils/siteConfig';
 import './AdminHeader.scss';
 
 const ADMIN_ROUTES = [
@@ -24,7 +25,7 @@ const ADMIN_ROUTES = [
 ];
 
 export default function AdminHeader({
-  adminUser = { name: 'Ahmed Sayed', email: 'ahmed.sayed@trendlineeg.com', role: 'SUPER_ADMIN' },
+  adminUser = { name: 'Ahmed Sayed', email: CONTACT_EMAIL, role: 'SUPER_ADMIN' },
   lang = 'ar',
   onToggleLanguage,
   onToggleSidebar,

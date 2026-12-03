@@ -12,6 +12,7 @@ import {
   useToast,
 } from '@/src/components/adminComponents';
 import { forceAdminLogout } from '@/src/utils/adminAuth';
+import { CONTACT_EMAIL } from '@/src/utils/siteConfig';
 import {
   FaRotateLeft,
   FaMagnifyingGlass,
@@ -120,7 +121,7 @@ function ReturnsContent() {
     } else if (session?.user) {
       setAdminUser(session.user);
     } else {
-      setAdminUser({ name: 'مدير المتجر', email: 'admin@trendlineeg.com', role: 'SUPER_ADMIN' });
+      setAdminUser({ name: 'مدير المتجر', email: CONTACT_EMAIL, role: 'SUPER_ADMIN' });
     }
   }, [session, status, router]);
 

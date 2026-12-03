@@ -29,7 +29,7 @@ const seedInitialData = async () => {
       key: 'contact_email',
       ar: null,
       en: null,
-      common: 'info@trendlineeg.com',
+      common: process.env.CONTACT_EMAIL || 'sales@trendlineeg.com',
       group: 'contact',
     },
     {

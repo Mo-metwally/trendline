@@ -32,8 +32,8 @@ import './TermsPage.scss';
 
 const TERMS_DATA = {
   ar: {
-    badge: 'الوثيقة القانونية المعتمدة • Official Charter',
-    pageTitle: 'الشروط والأحكام – TrendLine eg',
+    badge: "ترندلاين سيستمز (Trendline Systems) — Egypt's First and Top Authorized IT Devices Online Store",
+    pageTitle: 'الشروط والأحكام – Trendline Systems',
     welcomeLead: 'عزيزي العميل، برجاء الاطلاع على الشروط التالية لضمان تقديم أفضل خدمة.',
     searchPlaceholder: 'ابحث في بنود الضمان، الاستبدال، الدفع، أو التسليم...',
     printBtn: 'طباعة الشروط والأحكام',
@@ -221,8 +221,8 @@ const TERMS_DATA = {
     ],
   },
   en: {
-    badge: 'Official Legal & Warranty Charter',
-    pageTitle: 'Terms & Conditions – TrendLine eg',
+    badge: "Trendline Systems — Egypt's First and Top Authorized IT Devices Online Store",
+    pageTitle: 'Terms & Conditions – Trendline Systems',
     welcomeLead: 'Dear Customer, please review the following terms carefully to ensure we deliver the best service experience.',
     searchPlaceholder: 'Search warranty, returns, payment, or delivery clauses...',
     printBtn: 'Print Charter',
@@ -437,6 +437,12 @@ function renderPaymentMethodIcon(iconKey) {
 
 function TermsPageContent() {
   const { lang, isRtl, setLang } = useTrendlineLang('ar');
+
+  useEffect(() => {
+    document.title = isRtl
+      ? 'الشروط والأحكام – Trendline Systems'
+      : 'Terms & Conditions – Trendline Systems';
+  }, [isRtl]);
   const content = lang === 'en' ? TERMS_DATA.en : TERMS_DATA.ar;
 
   const [searchQuery, setSearchQuery] = useState('');

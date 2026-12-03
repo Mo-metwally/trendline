@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState, Suspense } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import Navbar from '@/src/components/common/Navbar/Navbar';
 import Footer from '@/src/components/common/Footer/Footer';
 import { BrandLogoFallback } from '@/src/components/common/GlobalBrandLoader/GlobalBrandLoader';
 import useTrendlineLang, { formatLangHref } from '@/src/hooks/useTrendlineLang';
+import { CONTACT_EMAIL } from '@/src/utils/siteConfig';
 import {
   FaHouse,
   FaChevronLeft,
@@ -269,6 +270,12 @@ const CORE_VALUES = [
 
 function AboutPageContent() {
   const { lang, isRtl, setLang } = useTrendlineLang('ar');
+
+  useEffect(() => {
+    document.title = isRtl
+      ? 'من نحن — عن ترندلاين سيستمز | Trendline Systems'
+      : 'About Us — About Trendline Systems | Trendline Systems';
+  }, [isRtl]);
   const [activeDomain, setActiveDomain] = useState('all');
   const [copiedField, setCopiedField] = useState('');
 
@@ -319,29 +326,25 @@ function AboutPageContent() {
             <div className="hero-text-col">
               <div className="eyebrow-badge">
                 <FaLayerGroup size={12} />
-                <span>
-                  {isRtl
-                    ? 'ترندلاين (TrendLine eg) — حلول التيار المنخفض وتكامل الأنظمة'
-                    : 'TrendLine eg — Integrated Low-Current & Systems Integration'}
-                </span>
+                <span>Trendline Systems</span>
               </div>
 
               <h1>
                 {isRtl ? (
                   <>
-                    مرحبًا بكم في <span className="brand-accent">ترندلاين</span>، نظامكم الموثوق لتكامل الأنظمة
+                    أول وأفضل <span className="brand-accent">متجر إلكتروني معتمد</span> لأجهزة تكنولوجيا المعلومات في مصر
                   </>
                 ) : (
                   <>
-                    Welcome to <span className="brand-accent">TrendLine</span>, Your Trusted Systems Integration Partner
+                    Egypt&apos;s First and Top <span className="brand-accent">Authorized IT Devices</span> Online Store
                   </>
                 )}
               </h1>
 
               <p className="hero-lead">
                 {isRtl
-                  ? 'مرحبًا بكم في ترندلاين، نظامكم الموثوق لتكامل الأنظمة المتخصص في مجموعة شاملة من حلول التيار المنخفض المتكاملة. نحن نقدم استشارات وتصميم وتركيب وصيانة خبير لكافة احتياجاتك التكنولوجية والأمنية.'
-                  : 'Welcome to Trendline, your trusted systems integration partner specializing in a comprehensive suite of integrated low-current solutions. We provide expert consultation, design, installation, and maintenance for all your technological and security needs.'}
+                  ? 'ترندلاين سيستمز هي وجهتك الإلكترونية المعتمدة والموثوقة في مصر لأجهزة تكنولوجيا المعلومات، حيث تضم علامات تجارية رائدة تشمل Hikvision وDahua وUniview وUniarch وWIZnet وBosch وHoneywell وPanduit وPremiumline وD-Link وCisco وRuijie وTP-Link وLegrand، بالإضافة إلى حلول الألياف الضوئية.'
+                  : "Trendline Systems is Egypt's authorized and trusted online destination for IT devices, with brands including Hikvision, Dahua, Uniview, Uniarch, WIZnet, Bosch, Honeywell, Panduit, Premiumline, D-Link, Cisco, Ruijie, TP-Link, and Legrand, as well as fiber optics solutions."}
               </p>
 
               <div className="hero-cta-cluster">
@@ -658,14 +661,14 @@ function AboutPageContent() {
               </div>
               <div className="tile-content">
                 <span className="tile-label">{isRtl ? 'البريد الإلكتروني' : 'Email Address'}</span>
-                <a href="mailto:ahmed.sayed@trendlineeg.com" className="tile-value ltr-val" dir="ltr">
-                  ahmed.sayed@trendlineeg.com
+                <a href={`mailto:${CONTACT_EMAIL}`} className="tile-value ltr-val" dir="ltr">
+                  {CONTACT_EMAIL}
                 </a>
               </div>
               <button
                 type="button"
                 className={`copy-chip ${copiedField === 'email' ? 'copied' : ''}`}
-                onClick={() => handleCopy('ahmed.sayed@trendlineeg.com', 'email')}
+                onClick={() => handleCopy(CONTACT_EMAIL, 'email')}
                 title={isRtl ? 'نسخ البريد الإلكتروني' : 'Copy email'}
               >
                 {copiedField === 'email' ? <FaCheck size={12} /> : <FaCopy size={12} />}

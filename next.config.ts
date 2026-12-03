@@ -16,6 +16,12 @@ const nextConfig: NextConfig = {
   ],
   reactCompiler: false,
   output: "standalone",
+  env: {
+    NEXT_PUBLIC_CONTACT_EMAIL:
+      process.env.CONTACT_EMAIL ||
+      process.env.NEXT_PUBLIC_CONTACT_EMAIL ||
+      'sales@trendlineeg.com',
+  },
 
   images: {
     unoptimized: true,

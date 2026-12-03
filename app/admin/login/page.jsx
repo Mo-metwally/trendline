@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { signIn, signOut, useSession } from 'next-auth/react';
 import { getApiHost } from '@/src/utils/apiConfig';
+import { CONTACT_EMAIL } from '@/src/utils/siteConfig';
 import './Login.scss';
 
 export default function AdminLoginPage() {
@@ -28,7 +29,7 @@ export default function AdminLoginPage() {
       brandTitle: 'ترندلاين',
       brandSubtitle: 'تسجيل دخول الإدارة والمستودعات',
       emailLabel: 'البريد الإلكتروني',
-      emailPlaceholder: 'name@trendlineeg.com',
+      emailPlaceholder: CONTACT_EMAIL,
       passwordLabel: 'كلمة المرور',
       passwordPlaceholder: '••••••••••••',
       rememberMe: 'تذكر تسجيل دخولي',
@@ -45,7 +46,7 @@ export default function AdminLoginPage() {
       brandTitle: 'TrendLine eg',
       brandSubtitle: 'Admin & Warehouse Management Portal',
       emailLabel: 'Email Address',
-      emailPlaceholder: 'name@trendlineeg.com',
+      emailPlaceholder: CONTACT_EMAIL,
       passwordLabel: 'Password',
       passwordPlaceholder: '••••••••••••',
       rememberMe: 'Remember my session',

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { AdminSidebar, AdminHeader } from '@/src/components/adminComponents';
+import { CONTACT_EMAIL } from '@/src/utils/siteConfig';
 import {
   FaBookOpen,
   FaChevronLeft,
@@ -49,7 +50,7 @@ export default function GuideShell({ activeSlug = 'overview', children }) {
     } else if (session?.user) {
       setAdminUser(session.user);
     } else {
-      setAdminUser({ name: 'مدير المتجر', email: 'admin@trendlineeg.com', role: 'SUPER_ADMIN' });
+      setAdminUser({ name: 'مدير المتجر', email: CONTACT_EMAIL, role: 'SUPER_ADMIN' });
     }
   }, [session, status, router]);
 

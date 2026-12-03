@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
+import { CONTACT_EMAIL } from '@/src/utils/siteConfig';
 import {
   AdminSidebar,
   AdminHeader,
@@ -131,7 +132,7 @@ export default function AdminProductsPage() {
     } else if (session?.user) {
       setAdminUser(session.user);
     } else {
-      setAdminUser({ name: 'Ahmed Sayed', email: 'ahmed.sayed@trendlineeg.com', role: 'SUPER_ADMIN' });
+      setAdminUser({ name: 'Ahmed Sayed', email: CONTACT_EMAIL, role: 'SUPER_ADMIN' });
     }
   }, [status, router, session]);
 

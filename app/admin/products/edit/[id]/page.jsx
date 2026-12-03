@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef, Suspense } fr
 import Link from 'next/link';
 import { useRouter, useParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
+import { CONTACT_EMAIL } from '@/src/utils/siteConfig';
 import {
   AdminSidebar,
   AdminHeader,
@@ -263,7 +264,7 @@ function EditProductContent() {
       }, 10);
     } else {
       setTimeout(() => {
-        setAdminUser({ name: 'مدير المتجر', email: 'admin@trendlineeg.com', role: 'SUPER_ADMIN' });
+        setAdminUser({ name: 'مدير المتجر', email: CONTACT_EMAIL, role: 'SUPER_ADMIN' });
       }, 10);
     }
   }, [session, status, router]);

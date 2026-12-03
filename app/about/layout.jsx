@@ -1,14 +1,14 @@
 import { SEO_BRAND, buildPageMetadata } from '@/src/utils/seoConfig';
 
 export const metadata = buildPageMetadata({
-  title: 'من نحن — الشركة الرائدة في تكامل الأنظمة وحلول التيار المنخفض',
+  title: 'من نحن — عن ترندلاين سيستمز',
   description: SEO_BRAND.coreDescriptionAr,
   path: '/about',
   keywords: [
     'من نحن ترندلاين',
-    'عن شركة Trendline',
+    'عن ترندلاين سيستمز',
+    'About Trendline Systems',
     'شركة تكامل الأنظمة مصر',
-    'حلول التيار المنخفض باب اللوق',
     'رؤية ومهمة ترندلاين',
   ],
 });
@@ -16,7 +16,7 @@ export const metadata = buildPageMetadata({
 const ABOUT_JSON_LD = JSON.stringify({
   '@context': 'https://schema.org',
   '@type': 'AboutPage',
-  name: 'من نحن | ترندلاين لتكامل الأنظمة (Trendline)',
+  name: 'من نحن — عن ترندلاين سيستمز | About Us — About Trendline Systems',
   description: SEO_BRAND.coreDescriptionAr,
   url: `${SEO_BRAND.siteUrl}/about`,
   mainEntity: { '@id': `${SEO_BRAND.siteUrl}/#organization` },

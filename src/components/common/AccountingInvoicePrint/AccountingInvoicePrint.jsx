@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { CONTACT_EMAIL } from '@/src/utils/siteConfig';
 import './AccountingInvoicePrint.scss';
 
 /**
@@ -285,7 +286,7 @@ export default function AccountingInvoicePrint({ order, lang = 'ar' }) {
                 <span className="sep">|</span>
                 <span>
                   <strong>{isRtl ? 'البريد:' : 'Email:'}</strong>{' '}
-                  <bdo dir="ltr">ahmed.sayed@trendlineeg.com</bdo>
+                  <bdo dir="ltr">{CONTACT_EMAIL}</bdo>
                 </span>
               </div>
             </div>

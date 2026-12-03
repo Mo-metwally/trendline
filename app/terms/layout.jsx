@@ -1,9 +1,9 @@
 import { buildPageMetadata } from '@/src/utils/seoConfig';
 
 export const metadata = buildPageMetadata({
-  title: 'الشروط والأحكام وسياسة الضمان والاستبدال والاسترجاع',
+  title: 'الشروط والأحكام – Trendline Systems',
   description:
-    'اطلع على الشروط والأحكام الرسمية وسياسة الضمان المعتمد والاستبدال والاسترجاع خلال 14 يوماً وسياسة الخصوصية لدى شركة ترندلاين لتكامل الأنظمة (Trendline).',
+    'ترندلاين سيستمز (Trendline Systems) — Egypt\'s First and Top Authorized IT Devices Online Store. اطلع على الشروط والأحكام الرسمية وسياسة الضمان والاستبدال والاسترجاع.',
   path: '/terms',
   keywords: ['شروط وأحكام ترندلاين', 'سياسة الضمان والاسترجاع', 'ضمان الوكيل المعتمد'],
 });

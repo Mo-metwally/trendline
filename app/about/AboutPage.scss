@@ -4,6 +4,8 @@
 
 .about-page-wrapper {
   min-height: 100vh;
+  max-width: 100%;
+  overflow-x: clip;
   background: #f7f9fd;
   display: flex;
   flex-direction: column;
@@ -14,13 +16,30 @@
 .about-main-container {
   max-width: 1280px;
   width: 100%;
+  min-width: 0;
   margin: 0 auto;
   padding: 28px 24px 80px;
   flex: 1;
   box-sizing: border-box;
 
   @media (max-width: 768px) {
-    padding: 18px 16px 56px;
+    padding: 16px 14px 52px;
+  }
+
+  @media (max-width: 480px) {
+    padding: 14px 12px 44px;
+  }
+
+  > *,
+  .about-identity-bento > *,
+  .pillars-grid > *,
+  .metrics-grid > *,
+  .solutions-grid > *,
+  .process-steps-grid > *,
+  .bottom-split-grid > * {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
   }
 
   /* Shared Eyebrow Kicker */
@@ -113,21 +132,25 @@
       position: relative;
       z-index: 1;
       display: grid;
-      grid-template-columns: 1.25fr 0.9fr;
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr);
       gap: 36px;
       align-items: center;
 
       @media (max-width: 1024px) {
-        grid-template-columns: 1fr;
-        gap: 28px;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 24px;
       }
     }
 
     .hero-text-col {
+      min-width: 0;
+      width: 100%;
+
       .eyebrow-badge {
         display: inline-flex;
         align-items: center;
         gap: 8px;
+        max-width: 100%;
         padding: 6px 14px;
         border-radius: 999px;
         background: #eff6ff;
@@ -136,6 +159,18 @@
         font-size: 12.5px;
         font-weight: 800;
         margin-bottom: 16px;
+        white-space: normal;
+        line-height: 1.5;
+
+        @media (max-width: 540px) {
+          font-size: 11.5px;
+          padding: 6px 12px;
+          border-radius: 14px;
+        }
+
+        svg {
+          flex-shrink: 0;
+        }
       }
 
       h1 {
@@ -145,6 +180,7 @@
         color: #0f172a;
         line-height: 1.35;
         letter-spacing: -0.015em;
+        overflow-wrap: break-word;
 
         .brand-accent {
           color: #0057C2;
@@ -152,16 +188,21 @@
         }
 
         @media (max-width: 640px) {
-          font-size: 1.55rem;
+          font-size: 1.45rem;
         }
       }
 
       .hero-lead {
-        margin: 0 0 28px;
+        margin: 0 0 24px;
         font-size: 15.5px;
         color: #334155;
         line-height: 1.85;
         font-weight: 500;
+
+        @media (max-width: 640px) {
+          font-size: 14px;
+          line-height: 1.75;
+        }
       }
 
       .hero-cta-cluster {
@@ -169,6 +210,12 @@
         align-items: center;
         gap: 12px;
         flex-wrap: wrap;
+
+        @media (max-width: 640px) {
+          flex-direction: column;
+          align-items: stretch;
+          gap: 10px;
+        }
 
         .btn-hero-primary,
         .btn-hero-secondary,
@@ -180,9 +227,14 @@
           font-weight: 800;
           display: inline-flex;
           align-items: center;
+          justify-content: center;
           gap: 9px;
           text-decoration: none;
           transition: all 0.2s ease;
+
+          @media (max-width: 640px) {
+            width: 100%;
+          }
         }
 
         .btn-hero-primary {
@@ -224,11 +276,19 @@
 
     /* Signature Lifecycle Telemetry Panel */
     .hero-lifecycle-panel {
+      min-width: 0;
+      width: 100%;
+      box-sizing: border-box;
       background: #f8fafc;
       border: 1px solid #e2e8f0;
       border-radius: 22px;
       padding: 24px;
       box-shadow: inset 0 1px 0 #ffffff;
+
+      @media (max-width: 540px) {
+        padding: 16px 14px;
+        border-radius: 16px;
+      }
 
       .panel-head {
         padding-bottom: 14px;
@@ -314,6 +374,11 @@
               white-space: nowrap;
               overflow: hidden;
               text-overflow: ellipsis;
+
+              @media (max-width: 640px) {
+                white-space: normal;
+                line-height: 1.45;
+              }
             }
           }
         }
