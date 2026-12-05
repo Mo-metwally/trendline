@@ -590,11 +590,11 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
                   <div className="workspace-card-head showroom-head">
                     <div>
                       <h3>{isRtl ? 'معارض وفروع ترندلاين الرسمية' : 'Official Showrooms & Branches'}</h3>
-                      <p>
+                      {/* <p>
                         {isRtl
                           ? 'تشرفنا زيارتكم لمعاينة الأجهزة أو استلام طلباتكم مباشرة من فروعنا بوسط البلد.'
                           : 'Visit our Downtown showrooms to inspect devices in person or pick up your order.'}
-                      </p>
+                      </p> */}
                     </div>
                     <span className="open-status-badge">
                       <i className="dot" />

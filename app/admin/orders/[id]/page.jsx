@@ -988,6 +988,21 @@ function OrderDetailsContent() {
                                     {brandName || categoryName}
                                   </span>
                                 )}
+                                {item.bundle_id && (
+                                  <span
+                                    className="meta-chip"
+                                    style={{
+                                      background: '#eff6ff',
+                                      color: '#0057c2',
+                                      border: '1px solid #bfdbfe',
+                                      fontWeight: 800,
+                                    }}
+                                  >
+                                    {isRtl
+                                      ? `ضمن باقة: ${item.bundle?.name_ar || item.bundle_breakdown_json?.bundle_name_ar || item.bundle_id}`
+                                      : `Bundle: ${item.bundle?.name_en || item.bundle_breakdown_json?.bundle_name_en || item.bundle_id}`}
+                                  </span>
+                                )}
                                 <span className="meta-chip sku-chip" dir="ltr">
                                   SKU: {skuCode}
                                 </span>

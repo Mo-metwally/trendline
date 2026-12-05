@@ -18,6 +18,7 @@ const {
 } = require('../models');
 const OrderLifecycleService = require('../services/orderLifecycleService');
 const FirstOrderDiscountService = require('../services/firstOrderDiscountService');
+const BundleService = require('../services/bundleService');
 const EmailService = require('../services/emailService');
 const { generateOrderId } = require('../utils/idGenerator');
 
@@ -92,80 +93,157 @@ class OrderController {
       const shippingFee = 0.00;
 
       // 2. Prepare order line items and compute subtotal & COGS
+      // Bundle items are stored as individual product OrderItems with bundle_id set and bundle discount
+      // applied ONLY to those bundle products (never to standalone products in the cart/order).
       let subtotal = 0;
       let totalCost = 0;
       const preparedItems = [];
 
+      const standaloneCartItems = [];
+      const bundleSubmissionsMap = new Map();
+
       for (const item of cart_items) {
-        if (item.item_type === 'product') {
-          const product = await Product.findByPk(item.product_id);
-          if (!product || !product.is_active) {
-            return res.status(400).json({ success: false, message: `Product #${item.product_id} is unavailable` });
+        if (item.bundle_id) {
+          const bid = String(item.bundle_id);
+          if (!bundleSubmissionsMap.has(bid)) {
+            bundleSubmissionsMap.set(bid, []);
           }
+          bundleSubmissionsMap.get(bid).push(item);
+        } else if (item.item_type === 'product' || item.product_id) {
+          standaloneCartItems.push(item);
+        }
+      }
 
-          const unitPrice = product.sale_price ? Number(product.sale_price) : Number(product.original_price);
-          const lineTotal = unitPrice * Number(item.quantity);
-          const unitCost = Number(product.cost_price) || 0;
+      // 2a. Process standalone products at regular product prices
+      for (const item of standaloneCartItems) {
+        const product = await Product.findByPk(item.product_id);
+        if (!product || !product.is_active) {
+          return res.status(400).json({ success: false, message: `Product #${item.product_id} is unavailable` });
+        }
 
-          subtotal += lineTotal;
-          totalCost += unitCost * Number(item.quantity);
+        const qty = Math.max(1, parseInt(item.quantity, 10) || 1);
+        const unitPrice = product.sale_price ? Number(product.sale_price) : Number(product.original_price);
+        const lineTotal = Math.round(unitPrice * qty * 100) / 100;
+        const unitCost = Number(product.cost_price) || 0;
+
+        subtotal = Math.round((subtotal + lineTotal) * 100) / 100;
+        totalCost = Math.round((totalCost + unitCost * qty) * 100) / 100;
+
+        preparedItems.push({
+          item_type: 'product',
+          product_id: product.id,
+          bundle_id: null,
+          item_name_snapshot_ar: product.name_ar,
+          item_name_snapshot_en: product.name_en,
+          sku_snapshot: product.sku,
+          unit_cost_snapshot: unitCost,
+          unit_price: unitPrice,
+          quantity: qty,
+          total_price: lineTotal,
+          bundle_breakdown_json: null,
+        });
+      }
+
+      // 2b. Process bundle groups — verify full bundle integrity & expand into discounted product OrderItems
+      for (const [bid, submittedRows] of bundleSubmissionsMap.entries()) {
+        const bundle = await Bundle.findByPk(bid, {
+          include: [{ model: BundleItem, as: 'items', include: [{ model: Product, as: 'product' }] }],
+        });
+
+        if (!bundle || !bundle.is_active || !Array.isArray(bundle.items) || bundle.items.length === 0) {
+          return res.status(400).json({
+            success: false,
+            message: locale === 'en' ? `Bundle #${bid} is unavailable` : `الباقة #${bid} غير متوفرة حالياً`,
+          });
+        }
+
+        for (const bItem of bundle.items) {
+          if (!bItem.product || !bItem.product.is_active) {
+            return res.status(400).json({
+              success: false,
+              message:
+                locale === 'en'
+                  ? `A product inside bundle "${bundle.name_en || bundle.name_ar}" is unavailable`
+                  : `أحد منتجات الباقة "${bundle.name_ar}" غير متوفر حالياً`,
+            });
+          }
+        }
+
+        let bundleRuns = 1;
+        const legacyBundleSubmit = submittedRows.find((r) => r.item_type === 'bundle' && !r.product_id);
+
+        if (legacyBundleSubmit) {
+          bundleRuns = Math.max(1, parseInt(legacyBundleSubmit.quantity, 10) || 1);
+        } else {
+          // Verify every component of the bundle is submitted in exact bundle proportion
+          let inferredRuns = null;
+          for (const bItem of bundle.items) {
+            const sub = submittedRows.find((r) => String(r.product_id) === String(bItem.product_id));
+            if (!sub) {
+              return res.status(400).json({
+                success: false,
+                message:
+                  locale === 'en'
+                    ? 'Cannot remove individual items from a bundle'
+                    : 'لا يمكن حذف منتج منفرد من الباقة',
+              });
+            }
+            const reqPerRun = Math.max(1, parseInt(bItem.quantity, 10) || 1);
+            const subQty = Math.max(1, parseInt(sub.quantity, 10) || 0);
+            if (subQty % reqPerRun !== 0) {
+              return res.status(400).json({
+                success: false,
+                message:
+                  locale === 'en'
+                    ? 'Invalid bundle product quantities'
+                    : 'لا يمكن تغيير كميات منتجات الباقة بشكل منفرد',
+              });
+            }
+            const itemRuns = subQty / reqPerRun;
+            if (inferredRuns === null) {
+              inferredRuns = itemRuns;
+            } else if (inferredRuns !== itemRuns) {
+              return res.status(400).json({
+                success: false,
+                message:
+                  locale === 'en'
+                    ? 'Bundle product quantities must match bundle proportions'
+                    : 'كميات منتجات الباقة غير متطابقة',
+              });
+            }
+          }
+          bundleRuns = Math.max(1, inferredRuns || 1);
+        }
+
+        const pricing = BundleService.computeBundleComponentPricing(bundle, bundleRuns);
+
+        for (const comp of pricing.components) {
+          const prod = comp.product;
+          const unitCost = Number(prod.cost_price) || 0;
+
+          subtotal = Math.round((subtotal + comp.discounted_line_total) * 100) / 100;
+          totalCost = Math.round((totalCost + unitCost * comp.quantity) * 100) / 100;
 
           preparedItems.push({
             item_type: 'product',
-            product_id: product.id,
-            bundle_id: null,
-            item_name_snapshot_ar: product.name_ar,
-            item_name_snapshot_en: product.name_en,
-            sku_snapshot: product.sku,
-            unit_cost_snapshot: unitCost,
-            unit_price: unitPrice,
-            quantity: item.quantity,
-            total_price: lineTotal,
-            bundle_breakdown_json: null,
-          });
-        } else if (item.item_type === 'bundle') {
-          const bundle = await Bundle.findByPk(item.bundle_id, {
-            include: [{ model: BundleItem, as: 'items', include: [{ model: Product, as: 'product' }] }],
-          });
-
-          if (!bundle || !bundle.is_active) {
-            return res.status(400).json({ success: false, message: `Bundle #${item.bundle_id} is unavailable` });
-          }
-
-          const unitPrice = Number(bundle.bundle_price);
-          const lineTotal = unitPrice * Number(item.quantity);
-
-          // Calculate bundle cost snapshot from components
-          let bundleCost = 0;
-          const breakdown = [];
-          for (const bItem of bundle.items) {
-            const pCost = Number(bItem.product.cost_price) || 0;
-            bundleCost += pCost * bItem.quantity;
-            breakdown.push({
-              product_id: bItem.product_id,
-              name_ar: bItem.product.name_ar,
-              name_en: bItem.product.name_en,
-              sku: bItem.product.sku,
-              quantity_per_bundle: bItem.quantity,
-              total_quantity: bItem.quantity * item.quantity,
-            });
-          }
-
-          subtotal += lineTotal;
-          totalCost += bundleCost * Number(item.quantity);
-
-          preparedItems.push({
-            item_type: 'bundle',
-            product_id: null,
+            product_id: prod.id,
             bundle_id: bundle.id,
-            item_name_snapshot_ar: bundle.name_ar,
-            item_name_snapshot_en: bundle.name_en,
-            sku_snapshot: bundle.sku,
-            unit_cost_snapshot: bundleCost,
-            unit_price: unitPrice,
-            quantity: item.quantity,
-            total_price: lineTotal,
-            bundle_breakdown_json: breakdown,
+            item_name_snapshot_ar: prod.name_ar,
+            item_name_snapshot_en: prod.name_en,
+            sku_snapshot: prod.sku,
+            unit_cost_snapshot: unitCost,
+            unit_price: comp.discounted_unit_price,
+            quantity: comp.quantity,
+            total_price: comp.discounted_line_total,
+            bundle_breakdown_json: {
+              bundle_id: bundle.id,
+              bundle_name_ar: bundle.name_ar,
+              bundle_name_en: bundle.name_en,
+              bundle_sku: bundle.sku,
+              regular_unit_price: comp.regular_unit_price,
+              regular_line_total: comp.regular_line_total,
+              bundle_discount_percent: pricing.effective_discount_percent,
+            },
           });
         }
       }
@@ -932,7 +1010,7 @@ class OrderController {
             : Number(product.original_price);
 
         const existingLine = order.items.find(
-          (it) => it.item_type === 'product' && String(it.product_id) === String(product.id)
+          (it) => it.item_type === 'product' && !it.bundle_id && String(it.product_id) === String(product.id)
         );
 
         if (existingLine) {

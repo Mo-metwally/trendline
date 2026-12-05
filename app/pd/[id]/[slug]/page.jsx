@@ -817,7 +817,11 @@ function ProductDetailsContent() {
     } else {
       for (const item of bundleCalc.selectedItems) {
         if (item.product_id) {
-          await addToCart(item.product_id, 1, 'product', { lang, silent: true, openDrawer: false });
+          await addToCart(item.product_id, Math.max(1, Number(item.quantity || 1)), 'product', {
+            lang,
+            silent: true,
+            openDrawer: false,
+          });
         }
       }
       toast?.success?.(
@@ -1416,45 +1420,6 @@ function ProductDetailsContent() {
 
             <div>
               {/* 3 Horizontal Feature Cards */}
-              <div className="pd-trust-triad">
-                <div className="trust-card">
-                  <div className="trust-icon">
-                    <FaTruckFast />
-                  </div>
-                  <div className="trust-text">
-                    <strong>{isRtl ? 'توصيل سريع' : 'Fast Delivery'}</strong>
-                    <span>
-                      {isRtl
-                        ? 'شحن آمن لجميع المحافظات'
-                        : 'Safe nationwide shipping'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="trust-card">
-                  <div className="trust-icon">
-                    <FaAward />
-                  </div>
-                  <div className="trust-text">
-                    <strong>{isRtl ? 'تقييم عالي' : 'Top Quality'}</strong>
-                    <span>
-                      {isRtl ? 'أصلي ومضمون 100%' : '100% Genuine & certified'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="trust-card">
-                  <div className="trust-icon">
-                    <FaRotateLeft />
-                  </div>
-                  <div className="trust-text">
-                    <strong>{isRtl ? 'الرجوع عند الإستلام' : 'Easy Returns'}</strong>
-                    <span>
-                      {isRtl ? 'فحص واسترجاع مرن' : 'Inspect upon receipt & flexible returns'}
-                    </span>
-                  </div>
-                </div>
-              </div>
 
               {/* Primary Order CTA + Quantity + Short Link Share Button */}
               <div className="pd-cta-actions">
@@ -1501,6 +1466,47 @@ function ProductDetailsContent() {
                   <span>{isRtl ? 'مشاركة' : 'Share'}</span>
                 </button>
               </div>
+              <br />
+              <div className="pd-trust-triad">
+                <div className="trust-card">
+                  <div className="trust-icon">
+                    <FaTruckFast />
+                  </div>
+                  <div className="trust-text">
+                    <strong>{isRtl ? 'توصيل سريع' : 'Fast Delivery'}</strong>
+                    <span>
+                      {isRtl
+                        ? 'شحن آمن لجميع المحافظات'
+                        : 'Safe nationwide shipping'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="trust-card">
+                  <div className="trust-icon">
+                    <FaAward />
+                  </div>
+                  <div className="trust-text">
+                    <strong>{isRtl ? 'تقييم عالي' : 'Top Quality'}</strong>
+                    <span>
+                      {isRtl ? 'أصلي ومضمون 100%' : '100% Genuine & certified'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="trust-card">
+                  <div className="trust-icon">
+                    <FaRotateLeft />
+                  </div>
+                  <div className="trust-text">
+                    <strong>{isRtl ? 'الرجوع عند الإستلام' : 'Easy Returns'}</strong>
+                    <span>
+                      {isRtl ? 'فحص واسترجاع مرن' : 'Inspect upon receipt & flexible returns'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
             </div>
           </div>
         </section>
@@ -1562,32 +1568,35 @@ function ProductDetailsContent() {
                       'Select all bundle products to get the discounted bundle price, or choose individual products at regular prices.')}
                 </p>
               </div>
+              {activeBundle.effective_discount_percent !== 0 && (
 
-              <div className="bh-select-toggle">
-                {!bundleCalc.isFullBundleSelected ? (
-                  <button
-                    type="button"
-                    className="select-all-btn"
-                    onClick={handleSelectAllBundleProducts}
-                  >
-                    <FaCheck size={11} />
-                    <span>
-                      {isRtl
-                        ? `تحديد الباقة كاملة (${bundleCalc.allItems.length} منتجات) لتفعيل الخصم`
-                        : `Select full bundle (${bundleCalc.allItems.length} items) to unlock discount`}
+                <div className="bh-select-toggle">
+                  {!bundleCalc.isFullBundleSelected ? (
+                    <button
+                      type="button"
+                      className="select-all-btn"
+                      onClick={handleSelectAllBundleProducts}
+                    >
+                      <FaCheck size={11} />
+                      <span>
+                        {isRtl
+                          ? `تحديد الباقة كاملة (${bundleCalc.allItems.length} منتجات) لتفعيل الخصم`
+                          : `Select full bundle (${bundleCalc.allItems.length} items) to unlock discount`}
+                      </span>
+                    </button>
+                  ) : (
+
+                    <span className="all-selected-pill">
+                      <FaCircleCheck size={13} />
+                      <span>
+                        {isRtl
+                          ? `خصم الباقة الكاملة مفعّل (${activeBundle.effective_discount_percent}%)`
+                          : `Full bundle discount active (${activeBundle.effective_discount_percent}%)`}
+                      </span>
                     </span>
-                  </button>
-                ) : (
-                  <span className="all-selected-pill">
-                    <FaCircleCheck size={13} />
-                    <span>
-                      {isRtl
-                        ? `خصم الباقة الكاملة مفعّل (${activeBundle.effective_discount_percent}%)`
-                        : `Full bundle discount active (${activeBundle.effective_discount_percent}%)`}
-                    </span>
-                  </span>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="bundle-body-grid">

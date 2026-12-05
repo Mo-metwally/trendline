@@ -15,6 +15,8 @@ import {
   FaMinus,
   FaBagShopping,
   FaCircleCheck,
+  FaBoxesStacked,
+  FaLock,
 } from 'react-icons/fa6';
 import './CartDrawer.scss';
 
@@ -26,7 +28,9 @@ export default function CartDrawer() {
     isCartOpen,
     closeCart,
     updateQuantity,
+    updateBundleQuantity,
     removeFromCart,
+    removeBundleFromCart,
     clearCart,
   } = useCart();
 
@@ -72,6 +76,10 @@ export default function CartDrawer() {
   if (!isCartOpen) return null;
 
   const items = cart?.items || [];
+  const bundleGroups = Array.isArray(cart?.bundle_groups) ? cart.bundle_groups : [];
+  const standaloneItems = Array.isArray(cart?.standalone_items)
+    ? cart.standalone_items
+    : items.filter((it) => !it.bundle_id);
   const itemsCount = cart?.items_count || 0;
   const subtotal = Number(cart?.subtotal || 0);
 
@@ -146,12 +154,171 @@ export default function CartDrawer() {
             </div>
           ) : (
             <div className="cart-items-list">
-              {items.map((item) => {
+              {/* ================= Bundle Product Groups ================= */}
+              {bundleGroups.map((group) => {
+                const groupTitle = isRtl
+                  ? group.name_ar || group.name_en || 'باقة ترندلاين'
+                  : group.name_en || group.name_ar || 'Trendline Bundle';
+                const bundleUrl = formatLangHref(
+                  `/bundles/${encodeURIComponent(group.slug || group.bundle_id)}`,
+                  lang
+                );
+                const isGroupMutating = mutatingItemId === `bundle_${group.bundle_id}`;
+
+                return (
+                  <div
+                    key={`bundle_grp_${group.bundle_id}`}
+                    className={`drawer-bundle-group ${isGroupMutating ? 'is-mutating' : ''}`}
+                  >
+                    {/* Bundle Group Header with Group-Only Delete Button */}
+                    <div className="dbg-header">
+                      <div className="dbg-title-wrap">
+                        <div className="dbg-badges">
+                          <span className="dbg-pill-bundle">
+                            <FaBoxesStacked size={11} />
+                            <span>
+                              {isRtl ? 'باقة (Bundle)' : 'Bundle Group'}
+                              {group.bundle_runs > 1 ? ` × ${group.bundle_runs}` : ''}
+                            </span>
+                          </span>
+                          {group.savings_amount > 0 && (
+                            <span className="dbg-pill-save">
+                              {isRtl
+                                ? `خصم الباقة -${Number(group.savings_amount).toLocaleString()} ${currencyLabel}`
+                                : `Save ${Number(group.savings_amount).toLocaleString()} ${currencyLabel}`}
+                            </span>
+                          )}
+                        </div>
+                        <Link href={bundleUrl} className="dbg-bundle-name" onClick={closeCart}>
+                          {groupTitle}
+                        </Link>
+                      </div>
+
+                      <div className="dbg-header-actions">
+                        <div className="dbg-bundle-stepper" title={isRtl ? 'زيادة أو تقليل عدد الباقة' : 'Adjust bundle count'}>
+                          <button
+                            type="button"
+                            disabled={isGroupMutating || (group.bundle_runs || 1) <= 1}
+                            onClick={() => updateBundleQuantity(group.bundle_id, (group.bundle_runs || 1) - 1, lang)}
+                            aria-label={isRtl ? 'تقليل عدد الباقة' : 'Decrease bundle count'}
+                          >
+                            <FaMinus size={9} />
+                          </button>
+                          <span className="dbg-runs-val">{group.bundle_runs || 1}</span>
+                          <button
+                            type="button"
+                            disabled={
+                              isGroupMutating ||
+                              (group.max_bundle_runs !== undefined && (group.bundle_runs || 1) >= group.max_bundle_runs)
+                            }
+                            onClick={() => updateBundleQuantity(group.bundle_id, (group.bundle_runs || 1) + 1, lang)}
+                            aria-label={isRtl ? 'زيادة عدد الباقة' : 'Increase bundle count'}
+                          >
+                            <FaPlus size={9} />
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          className="dbg-remove-bundle-btn"
+                          disabled={isGroupMutating}
+                          onClick={() => removeBundleFromCart(group.bundle_id, lang)}
+                          title={isRtl ? 'حذف الباقة بالكامل من السلة' : 'Remove entire bundle'}
+                        >
+                          <FaTrashCan size={12} />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Bundle Component Products (Locked Quantities, No Single-Item Delete) */}
+                    <div className="dbg-products-list">
+                      {(group.items || []).map((bItem) => {
+                        const bTitle = isRtl
+                          ? bItem.name_ar || bItem.name_en || 'منتج الباقة'
+                          : bItem.name_en || bItem.name_ar || 'Bundle Product';
+                        const bProdUrl = formatLangHref(
+                          `/pd/${encodeURIComponent(bItem.product_id)}/${encodeURIComponent(bItem.slug || '')}`,
+                          lang
+                        );
+
+                        return (
+                          <div key={bItem.id} className="dbg-product-row">
+                            <Link href={bProdUrl} className="dbg-prod-thumb" onClick={closeCart}>
+                              <img
+                                src={bItem.image || '/assets/placeholder-tech.png'}
+                                alt={bTitle}
+                                onError={(e) => {
+                                  e.currentTarget.onerror = null;
+                                  e.currentTarget.src = '/assets/placeholder-tech.png';
+                                }}
+                              />
+                            </Link>
+
+                            <div className="dbg-prod-info">
+                              <Link
+                                href={bProdUrl}
+                                className="dbg-prod-name"
+                                title={bTitle}
+                                onClick={closeCart}
+                              >
+                                {bTitle}
+                              </Link>
+
+                              <div className="dbg-prod-meta">
+                                <span className="dbg-locked-qty" title={isRtl ? 'كمية ثابتة ضمن الباقة' : 'Locked bundle quantity'}>
+                                  <FaLock size={9} />
+                                  <span>
+                                    {isRtl ? `الكمية: ${bItem.quantity}` : `Qty: ${bItem.quantity}`}
+                                  </span>
+                                </span>
+
+                                <div className="dbg-prod-prices">
+                                  {bItem.regular_line_total > bItem.line_total && (
+                                    <span className="dbg-orig">
+                                      {Number(bItem.regular_line_total).toLocaleString()} {currencyLabel}
+                                    </span>
+                                  )}
+                                  <strong className="dbg-disc">
+                                    {Number(bItem.line_total).toLocaleString()} {currencyLabel}
+                                  </strong>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Bundle Group Footer Summary */}
+                    <div className="dbg-footer">
+                      <span className="dbg-note">
+                        {isRtl ? 'إجمالي منتجات الباقة بعد الخصم:' : 'Bundle items total:'}
+                      </span>
+                      <div className="dbg-totals">
+                        {group.original_total > group.bundle_total && (
+                          <span className="dbg-total-orig">
+                            {Number(group.original_total).toLocaleString()} {currencyLabel}
+                          </span>
+                        )}
+                        <strong className="dbg-total-final">
+                          {Number(group.bundle_total).toLocaleString()} {currencyLabel}
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/* ================= Standalone Normal Cart Items ================= */}
+              {standaloneItems.map((item) => {
                 const title = isRtl
                   ? item.name_ar || item.name_en || 'منتج ترندلاين'
                   : item.name_en || item.name_ar || 'Trendline Product';
                 const isMutating = mutatingItemId === item.id;
-                const itemUrl = `/pd/${encodeURIComponent(item.product_id || item.bundle_id || '')}/${encodeURIComponent(item.slug || '')}`;
+                const itemUrl = formatLangHref(
+                  `/pd/${encodeURIComponent(item.product_id || '')}/${encodeURIComponent(item.slug || '')}`,
+                  lang
+                );
 
                 return (
                   <div
@@ -212,7 +379,7 @@ export default function CartDrawer() {
                           <span className="qty-val">{item.quantity}</span>
                           <button
                             type="button"
-                            disabled={isMutating || (item.max_stock && item.quantity >= item.max_stock)}
+                            disabled={isMutating || (item.max_stock !== undefined && item.quantity >= item.max_stock)}
                             onClick={() => updateQuantity(item.id, item.quantity + 1)}
                             aria-label="Increase quantity"
                           >

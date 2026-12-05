@@ -497,7 +497,7 @@ export default function AmazonMediaGallery({
             <FaMagnifyingGlassPlus size={12} />
             <span>
               {isRtl
-                ? 'مرر مؤشر الفأرة فوق الصورة لتكبيرها، أو انقر لعرض ملء الشاشة'
+                ? 'مرر  لتكبير، أو اضغط لملء الشاشة'
                 : 'Roll over image to zoom in, or click to view full screen'}
             </span>
           </div>

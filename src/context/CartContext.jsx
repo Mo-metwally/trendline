@@ -132,7 +132,11 @@ export function CartProvider({ children }) {
 
         if (options.silent !== true) {
           toast?.success?.(
-            options.lang === 'en'
+            itemType === 'bundle'
+              ? options.lang === 'en'
+                ? 'Bundle products added to your cart with bundle discount!'
+                : 'تمت إضافة منتجات الباقة مع خصم الباقة إلى السلة بنجاح!'
+              : options.lang === 'en'
               ? 'Item added to your cart successfully!'
               : 'تمت إضافة المنتج إلى سلة المشتريات بنجاح!'
           );
@@ -221,6 +225,77 @@ export function CartProvider({ children }) {
     }
   };
 
+  // Update number of sets (`bundle_runs`) for a bundle group
+  const updateBundleQuantity = async (bundleId, runs, lang = 'ar') => {
+    const token = cartToken || localStorage.getItem(CART_TOKEN_STORAGE_KEY);
+    if (!token || !bundleId) return false;
+
+    const lockKey = `bundle_${bundleId}`;
+    setMutatingItemId(lockKey);
+    try {
+      const apiHost = getApiHost();
+      const res = await fetch(`${apiHost}/api/v1/cart/bundles/${encodeURIComponent(bundleId)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-cart-token': token,
+        },
+        body: JSON.stringify({ quantity: runs }),
+      });
+
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setCart(data.cart);
+        return true;
+      } else {
+        toast?.error?.(
+          (lang === 'en' ? data.message_en || data.message : data.message) ||
+            (lang === 'en' ? 'Failed to update bundle quantity' : 'تعذر تعديل عدد الباقة')
+        );
+        return false;
+      }
+    } catch (err) {
+      console.error('updateBundleQuantity error:', err);
+      return false;
+    } finally {
+      setMutatingItemId(null);
+    }
+  };
+
+  // Remove entire bundle group from cart
+  const removeBundleFromCart = async (bundleId, lang = 'ar') => {
+    const token = cartToken || localStorage.getItem(CART_TOKEN_STORAGE_KEY);
+    if (!token || !bundleId) return false;
+
+    const lockKey = `bundle_${bundleId}`;
+    setMutatingItemId(lockKey);
+    try {
+      const apiHost = getApiHost();
+      const res = await fetch(`${apiHost}/api/v1/cart/bundles/${encodeURIComponent(bundleId)}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-cart-token': token,
+        },
+      });
+
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setCart(data.cart);
+        toast?.info?.(lang === 'en' ? 'Bundle removed from cart' : 'تم حذف الباقة ومنتجاتها من السلة');
+        return true;
+      } else {
+        toast?.error?.(data.message || (lang === 'en' ? 'Failed to remove bundle' : 'تعذر حذف الباقة'));
+        return false;
+      }
+    } catch (err) {
+      console.error('removeBundleFromCart error:', err);
+      return false;
+    } finally {
+      setMutatingItemId(null);
+    }
+  };
+
   // Clear all items from cart
   const clearCart = async () => {
     const token = cartToken || localStorage.getItem(CART_TOKEN_STORAGE_KEY);
@@ -273,7 +348,9 @@ export function CartProvider({ children }) {
     setIsCartOpen,
     addToCart,
     updateQuantity,
+    updateBundleQuantity,
     removeFromCart,
+    removeBundleFromCart,
     clearCart,
     refreshCart: () => fetchCart(cartToken),
   };

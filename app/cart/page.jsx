@@ -44,6 +44,8 @@ import {
   FaCircleDot,
   FaCircle,
   FaXmark,
+  FaBoxesStacked,
+  FaLock,
 } from 'react-icons/fa6';
 import './CartPage.scss';
 
@@ -87,7 +89,9 @@ function CartPageContent() {
     loading,
     mutatingItemId,
     updateQuantity,
+    updateBundleQuantity,
     removeFromCart,
+    removeBundleFromCart,
     clearCart,
   } = useCart();
 
@@ -163,6 +167,14 @@ function CartPageContent() {
 
   const currencyLabel = isRtl ? 'ج.م' : 'EGP';
   const items = cart?.items || [];
+  const bundleGroups = Array.isArray(cart?.bundle_groups) ? cart.bundle_groups : [];
+  const standaloneItems = Array.isArray(cart?.standalone_items)
+    ? cart.standalone_items
+    : items.filter((it) => !it.bundle_id);
+  const totalBundleSavings = bundleGroups.reduce(
+    (acc, g) => acc + Number(g.savings_amount || 0),
+    0
+  );
   const itemsCount = cart?.items_count || 0;
   const subtotal = Number(cart?.subtotal || 0);
 
@@ -653,10 +665,10 @@ function CartPageContent() {
                 {formData.payment_method === 'cod'
                   ? (isRtl ? 'الدفع عند الاستلام' : 'Cash on Delivery')
                   : formData.payment_method === 'credit_card'
-                  ? (isRtl ? 'فيزا / بطاقة بنكية' : 'Credit / Debit Card')
-                  : formData.payment_method === 'wallet'
-                  ? (isRtl ? 'محفظة إلكترونية' : 'E-Wallet')
-                  : (isRtl ? 'إنستاباي (InstaPay)' : 'InstaPay')}
+                    ? (isRtl ? 'فيزا / بطاقة بنكية' : 'Credit / Debit Card')
+                    : formData.payment_method === 'wallet'
+                      ? (isRtl ? 'محفظة إلكترونية' : 'E-Wallet')
+                      : (isRtl ? 'إنستاباي (InstaPay)' : 'InstaPay')}
               </strong>
             </div>
 
@@ -770,14 +782,221 @@ function CartPageContent() {
                     </button>
                   </div>
 
-                  {/* Items List */}
+                  {/* Items List: Bundle Product Groups + Standalone Items */}
                   <div className="cart-items-wrapper">
-                    {items.map((item) => {
+                    {/* 1. Bundle Product Groups (Locked quantities, Group-only delete) */}
+                    {bundleGroups.map((group) => {
+                      const groupTitle = isRtl
+                        ? group.name_ar || group.name_en || 'باقة ترندلاين'
+                        : group.name_en || group.name_ar || 'Trendline Bundle';
+                      const bundleHref = formatLangHref(
+                        `/bundles/${encodeURIComponent(group.slug || group.bundle_id)}`,
+                        lang
+                      );
+                      const isGroupLoading = mutatingItemId === `bundle_${group.bundle_id}`;
+
+                      return (
+                        <section
+                          key={`cart_bundle_grp_${group.bundle_id}`}
+                          className={`cart-bundle-group-card ${isGroupLoading ? 'is-loading' : ''}`}
+                        >
+                          {/* Bundle Group Header */}
+                          <div className="cbg-header">
+                            <div className="cbg-header-main">
+                              <div className="cbg-pills-row">
+                                <span className="cbg-badge-bundle">
+                                  <FaBoxesStacked size={12} />
+                                  <span>
+                                    {isRtl ? 'باقة منتجات متكاملة (Bundle)' : 'Bundle Package'}
+                                    {group.bundle_runs > 1 ? ` × ${group.bundle_runs}` : ''}
+                                  </span>
+                                </span>
+                                <br />
+
+                                {group.savings_amount > 0 && (
+                                  <span className="cbg-badge-discount">
+                                    {isRtl
+                                      ? `يطبق الخصم علي منتجات الباقة: وفرت ${Number(group.savings_amount).toLocaleString()} ${currencyLabel}${group.discount_percent > 0 ? ` (${group.discount_percent}%)` : ''}`
+                                      : `Bundle-only discount: Save ${Number(group.savings_amount).toLocaleString()} ${currencyLabel}${group.discount_percent > 0 ? ` (${group.discount_percent}%)` : ''}`}
+                                  </span>
+                                )}
+                              </div>
+
+                              <Link href={bundleHref} className="cbg-bundle-title">
+                                {groupTitle}
+                              </Link>
+                              <p className="cbg-lock-hint">
+                                <FaLock size={10} />
+                                <span>
+                                  {isRtl
+                                    ? 'منتجات الباقة مجمّعة بكمياتها المحددة (يمكنك زيادة عدد الباقة بالكامل ولا يمكن تعديل أو حذف منتج منفرد)'
+                                    : 'Bundle items are grouped (you can adjust full bundle count, not individual items)'}
+                                </span>
+                              </p>
+                            </div>
+
+                            {/* Group-Level Bundle Stepper & Delete Button */}
+                            <div className="cbg-header-actions">
+                              <div className="cbg-bundle-stepper">
+                                <span className="cbg-stepper-lbl">
+                                  {isRtl ? 'عدد الباقة:' : 'Bundles:'}
+                                </span>
+                                <div className="cbg-stepper-controls">
+                                  <button
+                                    type="button"
+                                    disabled={isGroupLoading || (group.bundle_runs || 1) <= 1}
+                                    onClick={() =>
+                                      updateBundleQuantity(group.bundle_id, (group.bundle_runs || 1) - 1, lang)
+                                    }
+                                    aria-label={isRtl ? 'تقليل عدد الباقة' : 'Decrease bundle quantity'}
+                                  >
+                                    <FaMinus size={10} />
+                                  </button>
+                                  <span className="cbg-stepper-val">{group.bundle_runs || 1}</span>
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      isGroupLoading ||
+                                      (group.max_bundle_runs !== undefined &&
+                                        (group.bundle_runs || 1) >= group.max_bundle_runs)
+                                    }
+                                    onClick={() =>
+                                      updateBundleQuantity(group.bundle_id, (group.bundle_runs || 1) + 1, lang)
+                                    }
+                                    aria-label={isRtl ? 'زيادة عدد الباقة' : 'Increase bundle quantity'}
+                                  >
+                                    <FaPlus size={10} />
+                                  </button>
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                className="btn-delete-bundle-group"
+                                disabled={isGroupLoading}
+                                onClick={() => removeBundleFromCart(group.bundle_id, lang)}
+                                title={isRtl ? 'حذف الباقة بالكامل من السلة' : 'Remove entire bundle from cart'}
+                              >
+                                <FaTrashCan size={13} />
+                                <span>{isRtl ? 'حذف الباقة' : 'Remove Bundle'}</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Bundle Products Rows */}
+                          <div className="cbg-items-list">
+                            {(group.items || []).map((bItem) => {
+                              const bTitle = isRtl
+                                ? bItem.name_ar || bItem.name_en || 'منتج الباقة'
+                                : bItem.name_en || bItem.name_ar || 'Bundle Product';
+                              const bItemUrl = formatLangHref(
+                                `/pd/${encodeURIComponent(bItem.product_id)}/${encodeURIComponent(bItem.slug || '')}`,
+                                lang
+                              );
+
+                              return (
+                                <article key={bItem.id} className="cbg-product-row">
+                                  <Link href={bItemUrl} className="cbg-thumb-link">
+                                    <img
+                                      src={bItem.image || '/assets/placeholder-tech.png'}
+                                      alt={bTitle}
+                                      onError={(e) => {
+                                        e.currentTarget.onerror = null;
+                                        e.currentTarget.src = '/assets/placeholder-tech.png';
+                                      }}
+                                    />
+                                  </Link>
+
+                                  <div className="cbg-prod-info">
+                                    <div className="cbg-prod-meta">
+                                      {bItem.brand && <span className="meta-brand">{bItem.brand}</span>}
+                                      {bItem.sku && <span className="meta-sku">{bItem.sku}</span>}
+                                    </div>
+
+                                    <Link href={bItemUrl} className="cbg-prod-title" title={bTitle}>
+                                      {bTitle}
+                                    </Link>
+
+                                    <div className="cbg-unit-price">
+                                      <span>{isRtl ? 'سعر القطعة بالباقة:' : 'Bundle unit price:'}</span>
+                                      <strong>
+                                        {Number(bItem.unit_price).toLocaleString()} {currencyLabel}
+                                      </strong>
+                                      {bItem.original_price > bItem.unit_price && (
+                                        <span className="cbg-orig-unit">
+                                          {Number(bItem.original_price).toLocaleString()} {currencyLabel}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  {/* Locked Quantity Badge (No + / - controls) */}
+                                  <div className="cbg-locked-qty-box">
+                                    <FaLock size={10} />
+                                    <span>
+                                      {isRtl ? `الكمية: ${bItem.quantity}` : `Qty: ${bItem.quantity}`}
+                                    </span>
+                                  </div>
+
+                                  {/* Discounted Component Total (No individual delete button) */}
+                                  <div className="cbg-line-total">
+                                    {bItem.regular_line_total > bItem.line_total && (
+                                      <span className="cbg-line-orig">
+                                        {Number(bItem.regular_line_total).toLocaleString()} {currencyLabel}
+                                      </span>
+                                    )}
+                                    <strong>
+                                      {Number(bItem.line_total).toLocaleString()} <span>{currencyLabel}</span>
+                                    </strong>
+                                  </div>
+                                </article>
+                              );
+                            })}
+                          </div>
+
+                          {/* Bundle Group Footer */}
+                          <div className="cbg-footer">
+                            <span className="cbg-footer-label">
+                              {isRtl
+                                ? `إجمالي منتجات الباقة (${(group.items || []).length} أصناف) بعد خصم الباقة:`
+                                : `Bundle items total (${(group.items || []).length} products) after bundle discount:`}
+                            </span>
+                            <div className="cbg-footer-totals">
+                              {group.original_total > group.bundle_total && (
+                                <span className="cbg-footer-orig">
+                                  {Number(group.original_total).toLocaleString()} {currencyLabel}
+                                </span>
+                              )}
+                              <strong className="cbg-footer-final">
+                                {Number(group.bundle_total).toLocaleString()} {currencyLabel}
+                              </strong>
+                            </div>
+                          </div>
+                        </section>
+                      );
+                    })}
+
+                    {/* Optional Separator when Cart has BOTH Bundles and Standalone Products */}
+                    {bundleGroups.length > 0 && standaloneItems.length > 0 && (
+                      <div className="cart-standalone-divider">
+                        <span>
+                          {isRtl
+                            ? 'منتجات منفردة إضافية (بالسعر العادي — قابلة للتعديل والحذف)'
+                            : 'Individual Products (Regular Price — Editable & Removable)'}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* 2. Standalone Normal Products */}
+                    {standaloneItems.map((item) => {
                       const title = isRtl
                         ? item.name_ar || item.name_en || 'منتج ترندلاين'
                         : item.name_en || item.name_ar || 'Trendline Product';
                       const isMutating = mutatingItemId === item.id;
-                      const itemUrl = `/pd/${encodeURIComponent(item.product_id || item.bundle_id || '')}/${encodeURIComponent(item.slug || '')}`;
+                      const itemUrl = formatLangHref(
+                        `/pd/${encodeURIComponent(item.product_id || '')}/${encodeURIComponent(item.slug || '')}`,
+                        lang
+                      );
 
                       return (
                         <article
@@ -832,7 +1051,7 @@ function CartPageContent() {
                               <span className="stepper-val">{item.quantity}</span>
                               <button
                                 type="button"
-                                disabled={isMutating || (item.max_stock && item.quantity >= item.max_stock)}
+                                disabled={isMutating || (item.max_stock !== undefined && item.quantity >= item.max_stock)}
                                 onClick={() => updateQuantity(item.id, item.quantity + 1)}
                                 aria-label="Increase quantity"
                               >
@@ -1220,9 +1439,8 @@ function CartPageContent() {
 
                       {/* Terms & Conditions Consent Checkbox (Required) */}
                       <div
-                        className={`terms-consent-box ${acceptedTerms ? 'is-checked' : ''} ${
-                          invalidField === 'accepted_terms' ? 'has-field-error' : ''
-                        }`}
+                        className={`terms-consent-box ${acceptedTerms ? 'is-checked' : ''} ${invalidField === 'accepted_terms' ? 'has-field-error' : ''
+                          }`}
                       >
                         <label htmlFor="accepted_terms" className="terms-consent-label">
                           <input
@@ -1301,6 +1519,21 @@ function CartPageContent() {
                     <span>{isRtl ? 'عدد القطع الإجمالي' : 'Total Items Count'}</span>
                     <span>{itemsCount}</span>
                   </div>
+
+                  {totalBundleSavings > 0 && (
+                    <div className="summary-row summary-bundle-savings-row">
+                      <span>
+                        {isRtl
+                          ? 'خصم الباقات (على منتجات الباقة فقط)'
+                          : 'Bundle Savings (bundle items only)'}
+                      </span>
+                      <strong style={{ color: '#15803d' }}>
+                        {isRtl
+                          ? `وفرت ${totalBundleSavings.toLocaleString()} ${currencyLabel}`
+                          : `Saved ${totalBundleSavings.toLocaleString()} ${currencyLabel}`}
+                      </strong>
+                    </div>
+                  )}
 
                   {/* =========================================================
                       PROMO / COUPON CODE BOX (SYNCED WITH /admin/coupons)
