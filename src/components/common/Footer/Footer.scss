@@ -142,26 +142,16 @@
         0 14px 34px rgba(0, 87, 194, 0.12),
         inset 0 1px 0 rgba(255, 255, 255, 0.85);
 
-      /* Sliding feathered blue highlight that follows hovered mc-item */
+      /* Sliding solid blue highlight that follows hovered mc-item (defaults to 1st item) */
       &::after {
         content: '';
         position: absolute;
         top: 0;
         bottom: 0;
-        left: -36px;
-        width: calc(33.3333% + 72px);
-        background: linear-gradient(
-          to right,
-          rgba(0, 87, 194, 0) 0%,
-          rgba(0, 87, 194, 0.55) 14%,
-          #0057C2 28%,
-          #00449e 50%,
-          #0057C2 72%,
-          rgba(0, 87, 194, 0.55) 86%,
-          rgba(0, 87, 194, 0) 100%
-        );
-        -webkit-backdrop-filter: blur(10px) saturate(150%);
-        backdrop-filter: blur(10px) saturate(150%);
+        right: 0;
+        left: auto;
+        width: 33.3333%;
+        background: var(--main-color, #0057C2);
         transform: translateX(0);
         transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
         pointer-events: none;
@@ -170,35 +160,35 @@
 
       [dir='ltr'] & {
         &::after {
-          left: auto;
-          right: -36px;
+          left: 0;
+          right: auto;
           transform: translateX(0);
         }
       }
 
-      /* Glide blue feathered highlight to hovered channel */
+      /* Glide solid blue highlight to hovered channel */
       &:has(.mc-item:nth-child(1):hover)::after {
-        transform: translateX(calc(200% - 144px));
+        transform: translateX(0);
       }
 
       &:has(.mc-item:nth-child(2):hover)::after {
-        transform: translateX(calc(100% - 72px));
+        transform: translateX(-100%);
       }
 
       &:has(.mc-item:nth-child(3):hover)::after {
-        transform: translateX(0);
+        transform: translateX(-200%);
       }
 
       [dir='ltr'] &:has(.mc-item:nth-child(1):hover)::after {
-        transform: translateX(calc(-200% + 144px));
+        transform: translateX(0);
       }
 
       [dir='ltr'] &:has(.mc-item:nth-child(2):hover)::after {
-        transform: translateX(calc(-100% + 72px));
+        transform: translateX(100%);
       }
 
       [dir='ltr'] &:has(.mc-item:nth-child(3):hover)::after {
-        transform: translateX(0);
+        transform: translateX(200%);
       }
 
       @media (max-width: 960px) {
@@ -370,11 +360,11 @@
         }
       }
 
-      /* Default 3rd item is white-on-blue unless another item (1 or 2) is being hovered */
-      &:not(:has(.mc-item:nth-child(1):hover)):not(:has(.mc-item:nth-child(2):hover)) {
-        .mc-item:last-child {
+      /* Default 1st item (Call & Sales) is white-on-blue unless item 2 or 3 is being hovered */
+      &:not(:has(.mc-item:nth-child(2):hover)):not(:has(.mc-item:nth-child(3):hover)) {
+        .mc-item:first-child {
           @media (max-width: 960px) {
-            background: linear-gradient(135deg, var(--main-color, #0057C2) 0%, #003c88 100%);
+            background: var(--main-color, #0057C2) !important;
           }
 
           .mc-main-link {
