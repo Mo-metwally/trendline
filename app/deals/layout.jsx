@@ -2,7 +2,7 @@ import { SEO_BRAND, buildPageMetadata } from '@/src/utils/seoConfig';
 import { fetchSeoApiCached } from '@/src/utils/seoServer';
 
 const DEALS_FALLBACK_DESC =
-  'اكتشف أقوى العروض والخصومات الحصرية وباقات التوفير المتكاملة من ترندلاين (TrendLine eg) على أنظمة المراقبة عالية الدقة، الشبكات والواي فاي، حلول التيار المنخفض، الخوادم، وأجهزة الكمبيوتر والشاشات بضمان رسمي وتوصيل سريع لكافة المحافظات.';
+  'اكتشف أقوى العروض والخصومات الحصرية وباقات التوفير المتكاملة من ترندلاين (Trendline) على أجهزة تكنولوجيا المعلومات، أنظمة المراقبة، الشبكات والواي فاي، الخوادم، وحلول الألياف الضوئية بضمان رسمي وتوصيل سريع لكافة المحافظات.';
 
 export async function generateMetadata() {
   const [saleJson, bundlesJson] = await Promise.all([
@@ -22,7 +22,7 @@ export async function generateMetadata() {
 
   const dynamicDesc =
     totalDeals > 0
-      ? `لا تفوّت ${totalDeals}+ عرض وباقة توفير حصرية في كتالوج عروض ترندلاين (TrendLine eg)! خصومات حقيقية على كاميرات المراقبة، أجهزة الشبكات والـ WiFi، حلول التيار المنخفض، الخوادم، وأجهزة ومكونات الكمبيوتر بضمان الوكيل المعتمد.`
+      ? `لا تفوّت ${totalDeals}+ عرض وباقة توفير حصرية في كتالوج عروض ترندلاين (Trendline)! خصومات حقيقية على أجهزة تكنولوجيا المعلومات، كاميرات المراقبة، أجهزة الشبكات والـ WiFi، الخوادم، وحلول الألياف الضوئية بضمان الوكيل المعتمد.`
       : DEALS_FALLBACK_DESC;
 
   return buildPageMetadata({

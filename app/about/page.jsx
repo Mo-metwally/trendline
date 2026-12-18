@@ -281,8 +281,8 @@ function AboutPageContent() {
 
   const domainTabs = [
     { id: 'all', label_ar: 'جميع الحلول والمنتجات (12)', label_en: 'All Products & Solutions (12)' },
-    { id: 'security', label_ar: 'الأنظمة الأمنية والتيار المنخفض', label_en: 'Security & Low-Current' },
-    { id: 'network', label_ar: 'الشبكات والخوادم والاتصالات', label_en: 'Networking, Servers & Wireless' },
+    { id: 'security', label_ar: 'الأنظمة الأمنية والمراقبة', label_en: 'Security & Surveillance' },
+    { id: 'network', label_ar: 'الشبكات والخوادم والألياف الضوئية', label_en: 'Networking, Servers & Fiber Optics' },
     { id: 'computing', label_ar: 'أجهزة الحوسبة والشاشات', label_en: 'Computing & Display Systems' },
   ];
 
@@ -404,14 +404,14 @@ function AboutPageContent() {
             <h2>{isRtl ? 'من هي الشركة' : 'Who We Are'}</h2>
             <p>
               {isRtl
-                ? 'Trendline هي الشركة الرائدة في مجال تكامل الأنظمة المتخصصة في حلول التيار المنخفض. نقدم مجموعة شاملة من المنتجات والخدمات التي تتراوح من أنظمة المراقبة بالفيديو عالية الدقة إلى حلول الاتصال اللاسلكي المتقدمة مثل WiMax و Ubiquiti. بفضل فريقنا المحترف وخبرتنا الواسعة، نلتزم بتقديم حلول مخصصة تتناسب مع احتياجات كل عميل.'
-                : 'Trendline is a leading systems integration company specializing in low-current solutions. We offer a comprehensive range of products and services spanning from high-definition video surveillance systems to advanced wireless communication solutions such as WiMax and Ubiquiti. Backed by our professional team and extensive experience, we are dedicated to delivering tailored solutions suited to each client’s needs.'}
+                ? 'ترندلاين سيستمز (Trendline Systems) هي أول وأفضل متجر إلكتروني معتمد لأجهزة تكنولوجيا المعلومات في مصر، نقدم مجموعة شاملة من الأجهزة والحلول المعتمدة من أنظمة المراقبة عالية الدقة والشبكات السلكية واللاسلكية إلى حلول الألياف الضوئية والخوادم بضمان رسمي وفريق هندسي متخصص.'
+                : "Trendline Systems is Egypt's first and top authorized IT devices online store. We offer a comprehensive portfolio of authentic hardware and enterprise solutions spanning HD video surveillance, networking, servers, and fiber optics backed by official warranty and dedicated engineering support."}
             </p>
             <div className="identity-highlights">
-              <span className="hl-pill">{isRtl ? 'تكامل الأنظمة الذكية' : 'Smart Systems Integration'}</span>
-              <span className="hl-pill">{isRtl ? 'حلول التيار المنخفض' : 'Low-Current Infrastructure'}</span>
-              <span className="hl-pill">WiMax & Ubiquiti</span>
-              <span className="hl-pill">{isRtl ? 'مراقبة عالية الدقة' : 'HD Surveillance'}</span>
+              <span className="hl-pill">{isRtl ? 'متجر إلكتروني معتمد' : 'Authorized IT Store'}</span>
+              <span className="hl-pill">{isRtl ? 'حلول الألياف الضوئية' : 'Fiber Optics Solutions'}</span>
+              <span className="hl-pill">Cisco & Hikvision & TP-Link</span>
+              <span className="hl-pill">{isRtl ? 'مراقبة وشبكات معتمدة' : 'Enterprise Networking & Security'}</span>
             </div>
           </article>
 
@@ -426,8 +426,8 @@ function AboutPageContent() {
             <h2>{isRtl ? 'مهمة الشركة' : 'Company Mission'}</h2>
             <p>
               {isRtl
-                ? 'في Trendline، نسعى جاهدين لتوفير حلول تكاملية متكاملة ذات تيار منخفض، من خلال تقديم استشارات احترافية، وتصميم مخصص، وتركيب احترافي، وخدمات صيانة شاملة تلبي جميع احتياجاتك التكنولوجية والأمنية.'
-                : 'At Trendline, we strive to deliver complete integrated low-current solutions by providing professional consultation, custom system design, expert installation, and comprehensive maintenance services that fulfill all your technological and security needs.'}
+                ? 'في Trendline، نسعى لتوفير أفضل أجهزة وحلول تكنولوجيا المعلومات والشبكات والألياف الضوئية المعتمدة في مصر، مع تقديم استشارات احترافية، وتصميم وتركيب وصيانة شاملة تلبي كافة احتياجات عملائنا التقنية والأمنية.'
+                : 'At Trendline, we strive to deliver authentic IT devices, networking infrastructure, and fiber optics solutions across Egypt, backed by professional consultation, system design, expert installation, and comprehensive maintenance services.'}
             </p>
           </article>
 
@@ -442,8 +442,8 @@ function AboutPageContent() {
             <h2>{isRtl ? 'رؤية الشركة المستقبلية' : 'Future Vision'}</h2>
             <p>
               {isRtl
-                ? 'نتطلع في Trendline إلى أن نكون الشركة الرائدة في تقديم حلول التيار المنخفض المتكاملة في المنطقة، من خلال الابتكار المستمر وتبني أحدث التقنيات، مع الحفاظ على أعلى معايير الجودة ورضا العملاء. نسعى لتوسيع نطاق خدماتنا ومنتجاتنا لتلبية الاحتياجات المتنامية لعملائنا في عالم التكنولوجيا المتطور بسرعة.'
-                : 'At Trendline, we aspire to be the region’s premier provider of integrated low-current solutions through continuous innovation and the adoption of cutting-edge technologies, while upholding the highest standards of quality and customer satisfaction. We aim to continually expand our services and product portfolio to meet our clients’ evolving demands in a rapidly advancing technological world.'}
+                ? 'نتطلع في Trendline إلى ترسيخ مكانتنا كالوجهة الإلكترونية الأولى والمعتمدة لأجهزة تكنولوجيا المعلومات وحلول الشبكات والألياف الضوئية في مصر والمنطقة، من خلال توفير أحدث العلامات التجارية العالمية مع أعلى معايير الجودة ورضا العملاء.'
+                : 'At Trendline, we aspire to lead the region as the premier authorized online destination for IT devices, enterprise networking, and fiber optics solutions through continuous innovation, top global brands, and uncompromising customer satisfaction.'}
             </p>
           </article>
         </section>

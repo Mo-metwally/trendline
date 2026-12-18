@@ -41,7 +41,7 @@ const TERMS_DATA = {
     noResults: 'لا توجد بنود مطابقة لعبارة البحث الحالية.',
     tocHeading: 'فهرس الأقسام الرئيسية',
     needHelpTitle: 'هل لديك استفسار حول عرض سعر أو ضمان؟',
-    needHelpText: 'فريق المبيعات والدعم الفني في TrendLine جاهز لمساعدتك وتوضيح كافة التفاصيل.',
+    needHelpText: 'فريق المبيعات والدعم الفني في Trendline جاهز لمساعدتك وتوضيح كافة التفاصيل.',
     whatsappBtn: 'تواصل عبر واتساب',
     callBtn: 'اتصال مباشر',
     browseProductsBtn: 'تصفح منتجات المتجر',
@@ -230,7 +230,7 @@ const TERMS_DATA = {
     noResults: 'No clauses matched your current search query.',
     tocHeading: 'Charter Sections',
     needHelpTitle: 'Questions about a quotation or warranty?',
-    needHelpText: 'Our engineering sales and customer support team at TrendLine is ready to assist you.',
+    needHelpText: 'Our engineering sales and customer support team at Trendline is ready to assist you.',
     whatsappBtn: 'WhatsApp Support',
     callBtn: 'Direct Call',
     browseProductsBtn: 'Explore Store Catalog',
@@ -715,7 +715,7 @@ function TermsPageContent() {
             )}
 
             {/* =================================================================
-                OFFICIAL TRENDLINE EG CLOSING SIGNATURE SEAL
+                OFFICIAL TRENDLINE CLOSING SIGNATURE SEAL
                 ================================================================= */}
             {/* <section className="charter-signature-seal">
               <div className="seal-glow" aria-hidden="true" />
@@ -724,7 +724,7 @@ function TermsPageContent() {
                   <FaCheck size={16} />
                 </div>
                 <div className="seal-brand-block" dir="ltr">
-                  <h3 className="seal-brand-name">TrendLine eg</h3>
+                  <h3 className="seal-brand-name">Trendline</h3>
                   <p className="seal-brand-motto">Empowering Connectivity, Securing Growth.</p>
                 </div>
               </div>
@@ -763,7 +763,7 @@ export default function TermsAndConditionsPage() {
             fontWeight: 800,
           }}
         >
-          TrendLine — جاري تحميل الشروط والأحكام...
+          Trendline — جاري تحميل الشروط والأحكام...
         </div>
       }
     >

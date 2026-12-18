@@ -123,7 +123,7 @@ function ServicesPageContent() {
               <span>{isRtl ? 'حلول هندسية وتقنية متكاملة' : 'Turnkey Engineering & IT Solutions'}</span>
             </div>
 
-            <h1>{isRtl ? 'خدمات وحلول ترندلاين المعتمدة' : 'TrendLine Enterprise Services & Solutions'}</h1>
+            <h1>{isRtl ? 'خدمات وحلول ترندلاين المعتمدة' : 'Trendline Enterprise Services & Solutions'}</h1>
             <p>
               {isRtl
                 ? 'فريق متخصص يقدم أحدث الحلول الهندسية لتجهيز غرف الخوادم، شبكات الفايبر، كاميرات المراقبة، وعقود الصيانة الدورية للشركات والمؤسسات.'

@@ -362,7 +362,7 @@ export async function generateStandardSampleZip(categories = []) {
 
       ctx.fillStyle = '#64748b';
       ctx.font = '22px Arial';
-      ctx.fillText('TrendLine eg — Numbered Folder Sample', 450, 760);
+      ctx.fillText('Trendline — Numbered Folder Sample', 450, 760);
 
       canvas.toBlob((blob) => resolve(blob), 'image/png');
     });
@@ -546,7 +546,7 @@ export default function ProductZipManager({
         });
       });
 
-      // Parse optional full-fidelity backup JSON if exported from TrendLine
+      // Parse optional full-fidelity backup JSON if exported from Trendline
       let fullBackupByFolder = {};
       let fullBackupById = {};
       const fullJsonEntry = Object.values(zip.files).find(

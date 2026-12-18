@@ -13,15 +13,15 @@ export const metadata: Metadata = {
   metadataBase: new URL(SEO_BRAND.siteUrl),
   title: {
     default:
-      'ترندلاين | TrendLine eg — حلول التيار المنخفض، الشبكات، المراقبة وأجهزة الكمبيوتر في مصر',
-    template: '%s | ترندلاين TrendLine',
+      'ترندلاين | Trendline — أول وأفضل متجر إلكتروني معتمد لأجهزة تكنولوجيا المعلومات في مصر',
+    template: '%s | ترندلاين Trendline',
   },
   description: SEO_BRAND.coreDescriptionAr,
   keywords: SEO_BRAND.coreKeywords,
-  applicationName: 'TrendLine eg',
-  authors: [{ name: 'TrendLine eg', url: SEO_BRAND.siteUrl }],
-  creator: 'TrendLine eg',
-  publisher: 'TrendLine eg',
+  applicationName: 'Trendline',
+  authors: [{ name: 'Trendline', url: SEO_BRAND.siteUrl }],
+  creator: 'Trendline',
+  publisher: 'Trendline',
   category: 'technology',
   icons: {
     icon: [
@@ -39,7 +39,7 @@ export const metadata: Metadata = {
     telephone: false,
   },
   openGraph: {
-    title: 'ترندلاين | TrendLine eg — حلول التيار المنخفض والشبكات والأجهزة التقنية',
+    title: 'ترندلاين | Trendline — أول وأفضل متجر إلكتروني معتمد لأجهزة تكنولوجيا المعلومات في مصر',
     description: SEO_BRAND.shortDescriptionAr,
     url: SEO_BRAND.siteUrl,
     siteName: SEO_BRAND.siteNameAr,
@@ -57,7 +57,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'ترندلاين | TrendLine eg — حلول التيار المنخفض والشبكات والأجهزة التقنية',
+    title: 'ترندلاين | Trendline — أول وأفضل متجر إلكتروني معتمد لأجهزة تكنولوجيا المعلومات في مصر',
     description: SEO_BRAND.shortDescriptionAr,
     images: [toAbsoluteUrl(SEO_BRAND.defaultOgImage)],
   },

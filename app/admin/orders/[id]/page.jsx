@@ -1297,7 +1297,7 @@ function OrderDetailsContent() {
                         </a>
                         <a
                           href={`https://wa.me/2${String(order.customer_phone || '').replace(/^0+/, '')}?text=${encodeURIComponent(
-                            `مرحباً ${order.customer_name}، بخصوص طلبك رقم #${displayOrderCode} من ترندلاين (TrendLine eg)`
+                            `مرحباً ${order.customer_name}، بخصوص طلبك رقم #${displayOrderCode} من ترندلاين (Trendline)`
                           )}`}
                           target="_blank"
                           rel="noopener noreferrer"

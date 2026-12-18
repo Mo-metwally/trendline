@@ -3,9 +3,9 @@ import { CONTACT_EMAIL } from './siteConfig';
 
 export const SEO_BRAND = {
   siteUrl: (process.env.NEXT_PUBLIC_SITE_URL || 'https://trendlineeg.com').replace(/\/+$/, ''),
-  siteNameAr: 'ترندلاين | Trendline Systems eg',
-  siteNameEn: 'TrendLine eg',
-  shortBrandAr: 'ترندلاين TrendLine',
+  siteNameAr: 'ترندلاين | Trendline',
+  siteNameEn: 'Trendline',
+  shortBrandAr: 'ترندلاين Trendline',
   phone: '+201281717577',
   displayPhone: '+0201281717577',
   email: CONTACT_EMAIL,
@@ -20,40 +20,46 @@ export const SEO_BRAND = {
   faviconPath: '/favicon.ico',
   logoPath: '/assets/logo.png',
   coreDescriptionAr:
-    'مرحبًا بكم في ترندلاين (TrendLine)، نظامكم الموثوق لتكامل الأنظمة المتخصص في مجموعة شاملة من حلول التيار المنخفض المتكاملة في مصر. نقدم استشارات وتصميم وتركيب وصيانة احترافية لأنظمة مراقبة الفيديو عالية الدقة، التحكم في الدخول، الإنذار بالحريق، الخوادم وتخزين الشبكة NAS، الجدران النارية، اللابتوب وأجهزة ومكونات الكمبيوتر، الشاشات التفاعلية، الألياف الضوئية وكابلات UTP، وحلول WiMax وUbiquiti.',
+    'ترندلاين سيستمز هي وجهتك الإلكترونية المعتمدة والموثوقة في مصر لأجهزة تكنولوجيا المعلومات، حيث تضم علامات تجارية رائدة تشمل Hikvision وDahua وUniview وUniarch وWIZnet وBosch وHoneywell وPanduit وPremiumline وD-Link وCisco وRuijie وTP-Link وLegrand، بالإضافة إلى حلول الألياف الضوئية.',
   shortDescriptionAr:
-    'ترندلاين (TrendLine) — شريككم الموثوق لتكامل الأنظمة وحلول التيار المنخفض والأجهزة التقنية في مصر: كاميرات مراقبة عالية الدقة، تحكم بالدخول، إنذار حريق، خوادم NAS، جدران نارية، فايبر وUTP، حلول WiMax وUbiquiti، وأجهزة الكمبيوتر والشاشات مع استشارات وتصميم وتركيب وصيانة شاملة.',
+    'ترندلاين سيستمز هي وجهتك الإلكترونية المعتمدة والموثوقة في مصر لأجهزة تكنولوجيا المعلومات، حيث تضم علامات تجارية رائدة تشمل Hikvision وDahua وUniview وUniarch وWIZnet وBosch وHoneywell وPanduit وPremiumline وD-Link وCisco وRuijie وTP-Link وLegrand، بالإضافة إلى حلول الألياف الضوئية.',
   coreDescriptionEn:
-    'Welcome to TrendLine, your trusted systems integration partner in Egypt specializing in integrated low-current solutions, HD video surveillance, access control, fire alarms, NAS servers, firewalls, laptops & PC hardware, interactive displays, fiber optics, UTP cabling, and WiMax & Ubiquiti wireless networks.',
+    "Trendline Systems is Egypt's authorized and trusted online destination for IT devices, with brands including Hikvision, Dahua, Uniview, Uniarch, WIZnet, Bosch, Honeywell, Panduit, Premiumline, D-Link, Cisco, Ruijie, TP-Link, and Legrand, as well as fiber optics solutions.",
   coreKeywords: [
     'ترندلاين',
-    'TrendLine',
-    'TrendLine eg',
+    'ترندلاين سيستمز',
+    'Trendline',
+    'Trendline Systems',
     'trendlineeg',
-    'تكامل الأنظمة',
-    'حلول التيار المنخفض',
-    'مراقبة الفيديو عالية الدقة',
+    'أول وأفضل متجر إلكتروني معتمد لأجهزة تكنولوجيا المعلومات في مصر',
+    'أجهزة تكنولوجيا المعلومات',
+    'Hikvision',
+    'Dahua',
+    'Uniview',
+    'Uniarch',
+    'WIZnet',
+    'Bosch',
+    'Honeywell',
+    'Panduit',
+    'Premiumline',
+    'D-Link',
+    'Cisco',
+    'Ruijie',
+    'TP-Link',
+    'Legrand',
+    'حلول الألياف الضوئية',
     'كاميرات مراقبة',
     'أنظمة التحكم في الدخول',
     'أنظمة الإنذار بالحريق',
-    'أنظمة الأمن',
     'الخوادم وتخزين الشبكة NAS',
-    'سيرفرات NAS',
     'الجدران النارية',
-    'فايروول',
     'أجهزة الكمبيوتر المحمولة',
-    'لابتوب وكمبيوتر',
     'مكونات أجهزة الكمبيوتر',
     'الشاشات التفاعلية',
     'الألياف الضوئية وكابلات UTP',
-    'حلول WiMax وUbiquiti',
     'راوترات وسويتشات',
     'مول البستان باب اللوق',
-    'استشارات وتصميم وتركيب وصيانة شبكات',
-    'Low Current Solutions Egypt',
-    'Systems Integration Cairo',
-    'CCTV Surveillance Egypt',
-    'Ubiquiti Egypt',
+    'Authorized IT Devices Online Store Egypt',
   ],
 };
 
@@ -121,7 +127,7 @@ export function isMeaningfulText(text = '') {
 /**
  * Truncates text cleanly on word boundaries for optimal SERP snippet length (~160-170 chars).
  */
-export function truncateMeta(text = '', maxLength = 168) {
+export function truncateMeta(text = '', maxLength = 300) {
   const clean = stripHtml(text);
   if (!clean) return SEO_BRAND.shortDescriptionAr;
   if (clean.length <= maxLength) return clean;
@@ -200,7 +206,7 @@ export function buildPageMetadata({
 }) {
   const finalDescription = truncateMeta(
     isMeaningfulText(description) ? description : SEO_BRAND.shortDescriptionAr,
-    170
+    300
   );
   const resolvedOgImage = toAbsoluteUrl(ogImage || SEO_BRAND.defaultOgImage);
   const canonicalUrl = path === '/' ? SEO_BRAND.siteUrl : `${SEO_BRAND.siteUrl}${path}`;
@@ -284,8 +290,8 @@ export function buildGlobalJsonLd() {
       {
         '@type': ['Organization', 'ElectronicsStore', 'ComputerStore'],
         '@id': `${SEO_BRAND.siteUrl}/#organization`,
-        name: 'TrendLine eg | ترندلاين',
-        alternateName: ['TrendLine', 'TrendLine eg', 'ترندلاين'],
+        name: 'Trendline | ترندلاين',
+        alternateName: ['Trendline', 'Trendline Systems', 'ترندلاين', 'ترندلاين سيستمز'],
         url: SEO_BRAND.siteUrl,
         logo: toAbsoluteUrl('/assets/logo.png'),
         image: toAbsoluteUrl(SEO_BRAND.defaultOgImage),
@@ -351,8 +357,8 @@ export function buildGlobalJsonLd() {
         ],
         knowsAbout: [
           ...productOfferings,
-          'استشارات الأنظمة الأمنية والشبكات',
-          'تصميم حلول التيار المنخفض',
+          'أجهزة تكنولوجيا المعلومات وحلول الشبكات',
+          'حلول الألياف الضوئية (Fiber Optics)',
           'تركيب وصيانة الشبكات وأنظمة المراقبة',
         ],
       },
@@ -398,7 +404,7 @@ export function buildProductSeo(product, rawId = '', rawSlug = '') {
           : '/products';
 
     const fallbackDesc = readableName
-      ? `تسوق ${readableName} الأصلي بضمان معتمد وأفضل سعر في مصر من ترندلاين (Trendline) — شريككم الموثوق لتكامل الأنظمة، حلول التيار المنخفض، الشبكات، المراقبة، وأجهزة الكمبيوتر مع استشارات ودعم فني متكامل.`
+      ? `تسوق ${readableName} الأصلي بضمان معتمد وأفضل سعر في مصر من ترندلاين (Trendline) — أول وأفضل متجر إلكتروني معتمد لأجهزة تكنولوجيا المعلومات والشبكات وحلول الألياف الضوئية في مصر.`
       : SEO_BRAND.coreDescriptionAr;
 
     return {
@@ -478,8 +484,8 @@ export function buildProductSeo(product, rawId = '', rawSlug = '') {
   const catSnippet = primaryCategory?.name_ar ? ` ضمن قسم ${primaryCategory.name_ar}` : '';
 
   const synthesizedDesc = rawDesc
-    ? `${stripHtml(rawDesc)}${priceSnippet} — متوفر لدى ترندلاين بضمان رسمي ودعم هندسي وشحن لجميع المحافظات.`
-    : `اطلب الآن ${nameAr}${nameEn ? ` (${nameEn})` : ''}${brandSnippet}${catSnippet}${priceSnippet} من ترندلاين (Trendline) لتكامل الأنظمة وحلول التيار المنخفض في مصر بضمان معتمد واستشارات فنية احترافية.`;
+    ? `${stripHtml(rawDesc)}${priceSnippet} — متوفر لدى ترندلاين (Trendline) بضمان رسمي ودعم هندسي وشحن لجميع المحافظات.`
+    : `اطلب الآن ${nameAr}${nameEn ? ` (${nameEn})` : ''}${brandSnippet}${catSnippet}${priceSnippet} من ترندلاين (Trendline) — أول وأفضل متجر إلكتروني معتمد لأجهزة تكنولوجيا المعلومات في مصر بضمان معتمد.`;
 
   const metaDescription = truncateMeta(synthesizedDesc, 170);
 
@@ -625,15 +631,15 @@ export function buildCategorySeo(category, categoryProducts = [], rawId = '', ra
   if (!category || !category.id) {
     const readableCat = humanizeSlug(rawSlug || rawId);
     const fallbackTitle = readableCat
-      ? `قسم ${readableCat} — تسوق أفضل الأجهزة والحلول التقنية | ${SEO_BRAND.shortBrandAr}`
-      : `تصفح أقسام المنتجات وحلول التيار المنخفض | ${SEO_BRAND.shortBrandAr}`;
+      ? `قسم ${readableCat} — تسوق أفضل أجهزة تكنولوجيا المعلومات | ${SEO_BRAND.shortBrandAr}`
+      : `تصفح أقسام أجهزة تكنولوجيا المعلومات والشبكات | ${SEO_BRAND.shortBrandAr}`;
     const fallbackPath =
       rawId && rawSlug
         ? `/categories/${encodeURIComponent(rawId)}/${encodeURIComponent(rawSlug)}`
         : '/categories';
 
     const fallbackDesc = readableCat
-      ? `اكتشف أفضل منتجات وحلول ${readableCat} الأصلية من ترندلاين (Trendline) — شريككم الموثوق لتكامل الأنظمة، حلول التيار المنخفض، مراقبة الفيديو، الشبكات، الخوادم، وأجهزة الكمبيوتر بضمان رسمي وأسعار تنافسية.`
+      ? `اكتشف أفضل منتجات وحلول ${readableCat} الأصلية من ترندلاين (Trendline) — أول وأفضل متجر إلكتروني معتمد لأجهزة تكنولوجيا المعلومات وحلول الألياف الضوئية في مصر بضمان رسمي وأسعار تنافسية.`
       : SEO_BRAND.coreDescriptionAr;
 
     return {
@@ -679,7 +685,7 @@ export function buildCategorySeo(category, categoryProducts = [], rawId = '', ra
       startingPrice > 0 ? ` بأسعار تبدأ من ${startingPrice.toLocaleString('en-US')} ج.م` : '';
     const countClause = productsCount > 0 ? ` (${productsCount}+ منتج متاح)` : '';
 
-    richDesc = `تسوق أفضل منتجات وحلول ${nameAr}${nameEn ? ` (${nameEn})` : ''}${parentClause}${subcatClause}${countClause}${priceClause} من ترندلاين (Trendline) لتكامل الأنظمة وحلول التيار المنخفض في مصر مع استشارات فنية، تركيب احترافي، وضمان رسمي.`;
+    richDesc = `تسوق أفضل منتجات وحلول ${nameAr}${nameEn ? ` (${nameEn})` : ''}${parentClause}${subcatClause}${countClause}${priceClause} من ترندلاين (Trendline) — أول وأفضل متجر إلكتروني معتمد لأجهزة تكنولوجيا المعلومات في مصر بضمان رسمي.`;
   }
 
   const pageTitle = `${nameAr}${nameEn ? ` (${nameEn})` : ''} — أفضل الأسعار والمواصفات في مصر | ${SEO_BRAND.shortBrandAr}`;
@@ -816,7 +822,7 @@ export function buildBundleSeo(bundle, rawId = '') {
       metadata: buildPageMetadata({
         title: 'باقة توفير متكاملة — عروض وباندلات ترندلاين',
         description:
-          'وفر أكثر مع باقات وباندلات ترندلاين المتكاملة لأنظمة المراقبة، الشبكات، حلول التيار المنخفض، وأجهزة الكمبيوتر بضمان رسمي وتوافق هندسي 100%.',
+          'وفر أكثر مع باقات وباندلات ترندلاين (Trendline) المتكاملة لأجهزة تكنولوجيا المعلومات، أنظمة المراقبة، الشبكات، وحلول الألياف الضوئية بضمان رسمي.',
         path,
         keywords: ['باقات توفير', 'باندلات أجهزة', 'عروض ترندلاين'],
       }),
@@ -874,17 +880,17 @@ export function buildServiceSeo(service, rawIdentifier = '') {
   if (!service || (!service.name_ar && !service.name_en)) {
     const humanName = humanizeSlug(rawIdentifier);
     const fallbackTitle = humanName
-      ? `${humanName} — خدمات تكامل الأنظمة والتيار المنخفض`
-      : 'الخدمات الهندسية وحلول التيار المنخفض (استشارات، تصميم، تركيب، صيانة)';
+      ? `${humanName} — خدمات وحلول تكنولوجيا المعلومات والشبكات`
+      : 'الخدمات الهندسية وحلول تكنولوجيا المعلومات والشبكات (استشارات، تصميم، تركيب، صيانة)';
     const fallbackDesc =
-      'نقدم في ترندلاين (Trendline) استشارات احترافية، تصميم مخصص، تركيب احترافي، وخدمات صيانة شاملة لكافة أنظمة التيار المنخفض، المراقبة عالية الدقة، التحكم بالدخول، الإنذار بالحريق، الخوادم، والشبكات السلكية واللاسلكية.';
+      'نقدم في ترندلاين (Trendline) استشارات احترافية، تصميم مخصص، تركيب احترافي، وخدمات صيانة شاملة لأجهزة تكنولوجيا المعلومات، أنظمة المراقبة، التحكم بالدخول، الإنذار بالحريق، الخوادم، والشبكات وحلول الألياف الضوئية.';
 
     return {
       metadata: buildPageMetadata({
         title: fallbackTitle,
         description: fallbackDesc,
         path,
-        keywords: ['استشارات تقنية', 'تصميم شبكات', 'تركيب كاميرات مراقبة', 'صيانة أنظمة التيار المنخفض'],
+        keywords: ['استشارات تقنية', 'تصميم شبكات', 'تركيب كاميرات مراقبة', 'حلول الألياف الضوئية'],
       }),
       jsonLd: {
         '@context': 'https://schema.org',
@@ -910,7 +916,7 @@ export function buildServiceSeo(service, rawIdentifier = '') {
       title: `${nameAr}${nameEn ? ` | ${nameEn}` : ''} — خدمات ترندلاين الهندسية`,
       description: desc,
       path,
-      keywords: [nameAr, nameEn, 'خدمات هندسية', 'تكامل الأنظمة', 'تيار منخفض'].filter(Boolean),
+      keywords: [nameAr, nameEn, 'خدمات هندسية', 'أجهزة تكنولوجيا المعلومات', 'حلول الألياف الضوئية'].filter(Boolean),
       ogImage: service.cover_image || SEO_BRAND.defaultOgImage,
     }),
     jsonLd: {

@@ -14,7 +14,7 @@ const seedInitialData = async () => {
     {
       key: 'site_name',
       ar: 'ترندلاين للأجهزة والحلول التقنية',
-      en: 'TrendLine eg Hardware & IT Solutions',
+      en: 'Trendline — Authorized IT Devices Online Store',
       common: null,
       group: 'general',
     },

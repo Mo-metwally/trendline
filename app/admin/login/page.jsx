@@ -43,7 +43,7 @@ export default function AdminLoginPage() {
     },
     en: {
       badge: 'ERP & Admin Portal',
-      brandTitle: 'TrendLine eg',
+      brandTitle: 'Trendline',
       brandSubtitle: 'Admin & Warehouse Management Portal',
       emailLabel: 'Email Address',
       emailPlaceholder: CONTACT_EMAIL,

@@ -674,8 +674,8 @@ function CartPageContent() {
 
             <p className="success-note">
               {isRtl
-                ? 'شكراً لتسوقكم من ترندلاين (TrendLine eg). تم حفظ طلبكم بنجاح وجاري مراجعته من قبل مسؤولي العمليات.'
-                : 'Thank you for shopping with TrendLine eg. Your order has been placed and is being processed.'}
+                ? 'شكراً لتسوقكم من ترندلاين (Trendline). تم حفظ طلبكم بنجاح وجاري مراجعته من قبل مسؤولي العمليات.'
+                : 'Thank you for shopping with Trendline. Your order has been placed and is being processed.'}
             </p>
 
             {/* Prominent Shipping Notice Reminder */}
@@ -1465,7 +1465,7 @@ function CartPageContent() {
                             >
                               {isRtl ? 'الشروط والأحكام وسياسة الاسترجاع' : 'Terms & Conditions and Return Policy'}
                             </Link>
-                            {isRtl ? ' الخاصة بمتجر ترندلاين *' : ' of TrendLine *'}
+                            {isRtl ? ' الخاصة بمتجر ترندلاين *' : ' of Trendline *'}
                           </span>
                         </label>
                       </div>

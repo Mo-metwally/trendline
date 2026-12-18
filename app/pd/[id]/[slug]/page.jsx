@@ -620,7 +620,7 @@ function ProductDetailsContent() {
         label: isRtl ? 'الضمان والدعم الفني' : 'Warranty & Support',
         value: isRtl
           ? 'ضمان الوكيل المعتمد + دعم فني متكامل من ترند لاين'
-          : 'Authorized Dealer Warranty + TrendLine Support',
+          : 'Authorized Dealer Warranty + Trendline Support',
       });
       rows.push({
         label: isRtl ? 'محتويات العبوة' : 'Package Contents',
@@ -1244,7 +1244,7 @@ function ProductDetailsContent() {
 
   const brandName = isRtl
     ? (product.brand?.name_ar || product.brand?.name_en || 'ترندلاين')
-    : (product.brand?.name_en || product.brand?.name_ar || 'TrendLine');
+    : (product.brand?.name_en || product.brand?.name_ar || 'Trendline');
   const productName = isRtl
     ? (product.name_ar || product.name_en || product.name)
     : (product.name_en || product.name_ar || product.name);

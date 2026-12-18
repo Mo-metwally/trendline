@@ -172,7 +172,7 @@ function OrderStatusContent() {
                   <span>{isRtl ? 'تم تسجيل وتأكيد الطلب بنجاح' : 'Order Successfully Registered'}</span>
                 </span>
                 <h1 className="hero-title">
-                  {isRtl ? 'شكراً لتسوقك من ترندلاين!' : 'Thank you for choosing TrendLine eg!'}
+                  {isRtl ? 'شكراً لتسوقك من ترندلاين!' : 'Thank you for choosing Trendline!'}
                 </h1>
                 <p className="hero-subtitle">
                   {isRtl

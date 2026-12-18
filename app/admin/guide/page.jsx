@@ -30,14 +30,14 @@ export default function AdminGuideHubPage() {
                   <FaBookOpen size={12} />
                   <span>
                     {isRtl
-                      ? 'الدليل التفاعلي الشامل • TrendLine eg ERP'
-                      : 'Interactive Operations Manual • TrendLine eg ERP'}
+                      ? 'الدليل التفاعلي الشامل • Trendline ERP'
+                      : 'Interactive Operations Manual • Trendline ERP'}
                   </span>
                 </span>
                 <h1>
                   {isRtl
-                    ? 'كتيّب تعليمات استخدام لوحة تحكم TrendLine eg'
-                    : 'TrendLine eg Admin & ERP Operations Manual'}
+                    ? 'كتيّب تعليمات استخدام لوحة تحكم Trendline'
+                    : 'Trendline Admin & ERP Operations Manual'}
                 </h1>
                 <p>
                   {isRtl

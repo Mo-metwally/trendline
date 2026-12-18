@@ -29,7 +29,18 @@ import {
   FaTag,
   FaArrowRight,
   FaArrowLeft,
+  FaSliders,
+  FaImage,
+  FaFont,
+  FaLayerGroup,
+  FaEye,
+  FaFloppyDisk,
+  FaChevronDown,
 } from 'react-icons/fa6';
+import {
+  BrandShowcaseCard,
+  DEFAULT_BRANDS_CAROUSEL_CONFIG,
+} from '@/src/components/homeComponents/BrandsCarousel/BrandsCarousel';
 import { formatFactory } from '@/src/utils/formatFactory';
 import './Brands.scss';
 
@@ -74,6 +85,12 @@ export default function AdminBrandsPage() {
   // Delete Modal State
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [brandToDelete, setBrandToDelete] = useState(null);
+
+  // Storefront Brands Carousel Display Config State
+  const [isStudioOpen, setIsStudioOpen] = useState(true);
+  const [carouselConfig, setCarouselConfig] = useState(DEFAULT_BRANDS_CAROUSEL_CONFIG);
+  const [savingCarouselConfig, setSavingCarouselConfig] = useState(false);
+  const [hasUnsavedStudioChanges, setHasUnsavedStudioChanges] = useState(false);
 
   const isRtl = lang === 'ar';
 
@@ -158,8 +175,78 @@ export default function AdminBrandsPage() {
     }
   };
 
+  // Fetch Storefront Brands Carousel Display Config from Site Settings
+  const fetchCarouselSettings = async () => {
+    try {
+      const apiHost = getApiHost();
+      const res = await fetch(`${apiHost}/api/v1/cms/settings`, { cache: 'no-store' });
+      if (res.ok) {
+        const json = await res.json();
+        const raw = json?.data?.brands_carousel_config;
+        if (raw) {
+          const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+          setCarouselConfig({ ...DEFAULT_BRANDS_CAROUSEL_CONFIG, ...parsed });
+          setHasUnsavedStudioChanges(false);
+        }
+      }
+    } catch (err) {
+      console.warn('Could not load brands_carousel_config:', err);
+    }
+  };
+
+  const updateStudioField = (key, value) => {
+    setCarouselConfig((prev) => ({ ...prev, [key]: value }));
+    setHasUnsavedStudioChanges(true);
+  };
+
+  const handleSaveCarouselSettings = async () => {
+    try {
+      setSavingCarouselConfig(true);
+      const token = await ensureAuthToken();
+      const apiHost = getApiHost();
+
+      const res = await fetch(`${apiHost}/api/v1/cms/settings`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          setting_group: 'brands',
+          settings: {
+            brands_carousel_config: carouselConfig,
+          },
+        }),
+      });
+
+      if (res.ok) {
+        setHasUnsavedStudioChanges(false);
+        toast.success(
+          isRtl
+            ? 'تم حفظ تصميم وطريقة عرض كارت البراند في الموقع بنجاح!'
+            : 'Brand card style & carousel display settings saved!',
+          isRtl ? 'تحديث العرض' : 'Display Updated'
+        );
+      } else {
+        toast.error(
+          isRtl ? 'تعذر حفظ إعدادات عرض الكروزل' : 'Failed to save carousel settings',
+          isRtl ? 'خطأ' : 'Error'
+        );
+      }
+    } catch (err) {
+      console.error('Error saving brands carousel config:', err);
+      toast.error(
+        isRtl ? 'حدث خطأ أثناء الاتصال بالخادم' : 'Server connection error',
+        isRtl ? 'خطأ' : 'Error'
+      );
+    } finally {
+      setSavingCarouselConfig(false);
+    }
+  };
+
   useEffect(() => {
     fetchBrands();
+    fetchCarouselSettings();
   }, []);
 
   // KPI Calculations
@@ -534,6 +621,16 @@ export default function AdminBrandsPage() {
             <div className="header-actions-cluster">
               <button
                 type="button"
+                className={`btn-toggle-studio ${isStudioOpen ? 'is-open' : ''}`}
+                onClick={() => setIsStudioOpen((prev) => !prev)}
+                title={isRtl ? 'تخصيص شكل كارت البراند في المتجر' : 'Customize Storefront Brand Card'}
+              >
+                <FaSliders />
+                <span>{isRtl ? 'تصميم كارت البراند' : 'Card Display Style'}</span>
+              </button>
+
+              <button
+                type="button"
                 className="btn-refresh-brands"
                 onClick={fetchBrands}
                 title={isRtl ? 'تحديث البيانات' : 'Refresh Data'}
@@ -547,6 +644,364 @@ export default function AdminBrandsPage() {
               </Link>
             </div>
           </div>
+
+          {/* Storefront Brand Card & Carousel Display Studio */}
+          <section className={`brands-display-studio-card ${isStudioOpen ? 'open' : 'collapsed'}`}>
+            <div
+              className="bds-top-bar"
+              role="button"
+              tabIndex={0}
+              onClick={() => setIsStudioOpen((prev) => !prev)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setIsStudioOpen((prev) => !prev);
+                }
+              }}
+            >
+              <div className="bds-title-group">
+                <div className="bds-icon-box">
+                  <FaSliders />
+                </div>
+                <div>
+                  <h2>
+                    {isRtl
+                      ? 'تخصيص شكل كارت البراند وكروزل الصفحة الرئيسية'
+                      : 'Storefront Brand Card & Carousel Customization'}
+                  </h2>
+                  <p>
+                    {isRtl
+                      ? 'تحكم في تصميم بطاقة البراند وطريقة العرض (الصورة والاسم معاً، الصورة فقط، أو الاسم فقط) مع معاينة حية فورية'
+                      : 'Choose the brand card design and content mode (Logo + Name, Logo Only, or Name Only) with live preview'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="bds-top-actions" onClick={(e) => e.stopPropagation()}>
+                <label className="bds-master-switch">
+                  <input
+                    type="checkbox"
+                    checked={carouselConfig.enabled !== false}
+                    onChange={(e) => updateStudioField('enabled', e.target.checked)}
+                  />
+                  <span>
+                    {carouselConfig.enabled !== false
+                      ? isRtl
+                        ? 'الكروزل مفعّل بالرئيسية'
+                        : 'Carousel Visible'
+                      : isRtl
+                      ? 'الكروزل مخفي'
+                      : 'Carousel Hidden'}
+                  </span>
+                </label>
+
+                <button
+                  type="button"
+                  className={`btn-save-studio ${hasUnsavedStudioChanges ? 'is-dirty' : ''}`}
+                  onClick={handleSaveCarouselSettings}
+                  disabled={savingCarouselConfig}
+                >
+                  <FaFloppyDisk />
+                  <span>
+                    {savingCarouselConfig
+                      ? isRtl
+                        ? 'جارٍ الحفظ...'
+                        : 'Saving...'
+                      : isRtl
+                      ? 'حفظ إعدادات العرض'
+                      : 'Save Display'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  className={`bds-collapse-btn ${isStudioOpen ? 'rotated' : ''}`}
+                  onClick={() => setIsStudioOpen((prev) => !prev)}
+                  aria-label="Toggle studio"
+                >
+                  <FaChevronDown size={13} />
+                </button>
+              </div>
+            </div>
+
+            {isStudioOpen && (
+              <div className="bds-body-grid">
+                {/* Left / Main Controls */}
+                <div className="bds-controls-col">
+                  {/* 1. Content Mode: Logo + Name vs Logo Only vs Name Only */}
+                  <div className="bds-control-block">
+                    <label className="bds-block-label">
+                      <FaEye className="lbl-ico" />
+                      <span>
+                        {isRtl
+                          ? '1. محتوى كارت البراند (ماذا يظهر للعميل؟)'
+                          : '1. Brand Card Content Mode'}
+                      </span>
+                    </label>
+
+                    <div className="bds-segmented-grid cols-3">
+                      <button
+                        type="button"
+                        className={`bds-option-tile ${
+                          carouselConfig.content_mode === 'logo_and_name' ? 'active' : ''
+                        }`}
+                        onClick={() => updateStudioField('content_mode', 'logo_and_name')}
+                      >
+                        <FaLayerGroup className="opt-ico" />
+                        <div className="opt-text">
+                          <strong>{isRtl ? 'الصورة + اسم البراند' : 'Logo + Brand Name'}</strong>
+                          <small>{isRtl ? 'عرض الشعار وتحته الاسم' : 'Shows logo image & title'}</small>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        className={`bds-option-tile ${
+                          carouselConfig.content_mode === 'logo_only' ? 'active' : ''
+                        }`}
+                        onClick={() => updateStudioField('content_mode', 'logo_only')}
+                      >
+                        <FaImage className="opt-ico" />
+                        <div className="opt-text">
+                          <strong>{isRtl ? 'الصورة (الشعار) فقط' : 'Logo Image Only'}</strong>
+                          <small>{isRtl ? 'إخفاء النص وعرض الشعار فقط' : 'Clean logo-only showcase'}</small>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        className={`bds-option-tile ${
+                          carouselConfig.content_mode === 'name_only' ? 'active' : ''
+                        }`}
+                        onClick={() => updateStudioField('content_mode', 'name_only')}
+                      >
+                        <FaFont className="opt-ico" />
+                        <div className="opt-text">
+                          <strong>{isRtl ? 'اسم البراند فقط' : 'Brand Name Only'}</strong>
+                          <small>{isRtl ? 'بطاقة نصية بدون صورة' : 'Typographic name badge'}</small>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 2. Card Visual Shape / Style */}
+                  <div className="bds-control-block">
+                    <label className="bds-block-label">
+                      <FaSliders className="lbl-ico" />
+                      <span>
+                        {isRtl ? '2. شكل وتصميم كارت البراند' : '2. Brand Card Visual Style'}
+                      </span>
+                    </label>
+
+                    <div className="bds-segmented-grid cols-5">
+                      {[
+                        {
+                          id: 'glass_elevated',
+                          titleAr: 'بطاقة زجاجية',
+                          titleEn: 'Glass Card',
+                          descAr: 'إطار أبيض مرتفع مع خط أزرق علوي',
+                          descEn: 'Elevated card with cobalt accent',
+                        },
+                        {
+                          id: 'circle_card',
+                          titleAr: 'كارت دائري',
+                          titleEn: 'Circular Card',
+                          descAr: 'تصميم دائري أنيق للشعار والبراند',
+                          descEn: 'Sleek 1:1 circular medallion card',
+                        },
+                        {
+                          id: 'capsule_pill',
+                          titleAr: 'كبسولة دائرية',
+                          titleEn: 'Capsule Pill',
+                          descAr: 'تصميم أفقي بحواف دائرية انسيابية',
+                          descEn: 'Rounded stadium pill layout',
+                        },
+                        {
+                          id: 'minimal_tile',
+                          titleAr: 'بلاطة نقية',
+                          titleEn: 'Minimal Tile',
+                          descAr: 'حدود هادئة مع إبراز الشعار بالهوفر',
+                          descEn: 'Subtle tile, color pop on hover',
+                        },
+                        {
+                          id: 'dark_tech',
+                          titleAr: 'إطار تقني داكن',
+                          titleEn: 'Dark Tech',
+                          descAr: 'كحلي / أزرق الموقع / جريد متدرج',
+                          descEn: 'Navy, primary blue, or gradient',
+                        },
+                      ].map((st) => (
+                        <button
+                          key={st.id}
+                          type="button"
+                          className={`bds-option-tile compact ${
+                            carouselConfig.card_style === st.id ? 'active' : ''
+                          }`}
+                          onClick={() => updateStudioField('card_style', st.id)}
+                        >
+                          <div className="opt-text">
+                            <strong>{isRtl ? st.titleAr : st.titleEn}</strong>
+                            <small>{isRtl ? st.descAr : st.descEn}</small>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Conditional Color Palette Picker for Dark Tech Frame */}
+                    {carouselConfig.card_style === 'dark_tech' && (
+                      <div className="bds-dark-palette-bar">
+                        <span className="bds-palette-lbl">
+                          {isRtl ? 'لون الإطار التقني:' : 'Frame Color:'}
+                        </span>
+                        <div className="bds-palette-options">
+                          {[
+                            {
+                              id: 'navy',
+                              labelAr: 'الكحلي الداكن (الحالي)',
+                              labelEn: 'Deep Navy (Default)',
+                              swatchClass: 'sw-navy',
+                            },
+                            {
+                              id: 'primary',
+                              labelAr: 'لون الموقع الرئيسي',
+                              labelEn: 'Site Primary Blue',
+                              swatchClass: 'sw-primary',
+                            },
+                            {
+                              id: 'gradient',
+                              labelAr: 'تدرج لوني (Gradient)',
+                              labelEn: 'Royal Gradient',
+                              swatchClass: 'sw-gradient',
+                            },
+                          ].map((th) => {
+                            const isSelected = (carouselConfig.dark_tech_theme || 'navy') === th.id;
+                            return (
+                              <button
+                                key={th.id}
+                                type="button"
+                                className={`bds-swatch-btn ${isSelected ? 'active' : ''}`}
+                                onClick={() => updateStudioField('dark_tech_theme', th.id)}
+                              >
+                                <span className={`swatch-dot ${th.swatchClass}`} aria-hidden="true" />
+                                <span>{isRtl ? th.labelAr : th.labelEn}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 3. Quick Behavior Toggles (Work across ALL card shapes) */}
+                  <div className="bds-toggles-strip">
+                    <label className="bds-chip-toggle">
+                      <input
+                        type="checkbox"
+                        checked={
+                          carouselConfig.content_mode === 'logo_and_name' ||
+                          carouselConfig.content_mode === 'name_only'
+                        }
+                        onChange={(e) => {
+                          const wantName = e.target.checked;
+                          if (wantName) {
+                            if (carouselConfig.content_mode === 'logo_only') {
+                              updateStudioField('content_mode', 'logo_and_name');
+                            }
+                          } else {
+                            updateStudioField('content_mode', 'logo_only');
+                          }
+                        }}
+                      />
+                      <span>{isRtl ? 'إظهار اسم البراند' : 'Show brand name'}</span>
+                    </label>
+
+                    <label className="bds-chip-toggle">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(carouselConfig.show_product_count)}
+                        onChange={(e) => updateStudioField('show_product_count', e.target.checked)}
+                      />
+                      <span>
+                        {isRtl ? 'إظهار عدد المنتجات (مع أي شكل كارت)' : 'Show product count'}
+                      </span>
+                    </label>
+
+                    <label className="bds-chip-toggle">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(carouselConfig.autoplay)}
+                        onChange={(e) => updateStudioField('autoplay', e.target.checked)}
+                      />
+                      <span>{isRtl ? 'تحريك تلقائي للكروزل' : 'Auto-scroll carousel'}</span>
+                    </label>
+
+                    <label className="bds-chip-toggle">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(carouselConfig.only_featured)}
+                        onChange={(e) => updateStudioField('only_featured', e.target.checked)}
+                      />
+                      <span>
+                        {isRtl ? 'عرض البراندات المميزة (★) فقط' : 'Featured brands (★) only'}
+                      </span>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Right / Live Interactive Preview */}
+                <div className="bds-preview-col">
+                  <div className="bds-preview-head">
+                    <span>{isRtl ? 'معاينة حية لشكل الكارت' : 'Live Card Preview'}</span>
+                    <small>
+                      {carouselConfig.content_mode === 'logo_only'
+                        ? isRtl
+                          ? 'وضع: الصورة فقط'
+                          : 'Mode: Logo Only'
+                        : carouselConfig.content_mode === 'name_only'
+                        ? isRtl
+                          ? 'وضع: الاسم فقط'
+                          : 'Mode: Name Only'
+                        : isRtl
+                        ? 'وضع: الصورة + الاسم'
+                        : 'Mode: Logo + Name'}
+                    </small>
+                  </div>
+
+                  <div className="bds-preview-stage">
+                    {(brands.filter((b) => b.is_active).slice(0, 2).length > 0
+                      ? brands.filter((b) => b.is_active).slice(0, 2)
+                      : [
+                          {
+                            id: 'demo-1',
+                            name_ar: 'هيك فيجن',
+                            name_en: 'Hikvision',
+                            logo_url: '',
+                            products_count: 24,
+                            is_featured: true,
+                          },
+                          {
+                            id: 'demo-2',
+                            name_ar: 'سيسكو',
+                            name_en: 'Cisco',
+                            logo_url: '',
+                            products_count: 18,
+                            is_featured: false,
+                          },
+                        ]
+                    ).map((sampleBrand) => (
+                      <BrandShowcaseCard
+                        key={sampleBrand.id}
+                        brand={sampleBrand}
+                        config={carouselConfig}
+                        lang={lang}
+                        isPreview={true}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
 
           {/* Stats Cards Grid */}
           <div className="brands-stats-grid">

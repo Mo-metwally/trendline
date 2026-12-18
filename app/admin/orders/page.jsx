@@ -515,7 +515,7 @@ function OrdersPageContent() {
                             <div className="phone-wrapper">
                               <span className="phone-text" dir="ltr">{ord.customer_phone}</span>
                               <a
-                                href={`https://wa.me/2${String(ord.customer_phone || '').replace(/^0+/, '')}?text=${encodeURIComponent(`مرحباً ${ord.customer_name}، بخصوص طلبك رقم #${ord.order_number} من ترندلاين (TrendLine eg)`)}`}
+                                href={`https://wa.me/2${String(ord.customer_phone || '').replace(/^0+/, '')}?text=${encodeURIComponent(`مرحباً ${ord.customer_name}، بخصوص طلبك رقم #${ord.order_number} من ترندلاين (Trendline)`)}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="whatsapp-quick-icon"

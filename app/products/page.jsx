@@ -94,10 +94,11 @@ function AllProductsCatalogContent() {
     return count;
   }, [selectedCategory, selectedBrand, inStockOnly, onSaleOnly, minPrice, maxPrice, searchQuery]);
 
-  // Sync URL query params if user navigates via Navbar search
+  // Sync URL query params if user navigates via Navbar search or Brands Carousel
   useEffect(() => {
     const q = searchParams?.get('search');
     const c = searchParams?.get('category');
+    const b = searchParams?.get('brand');
     if (q !== null) {
       setSearchQuery(q);
       setDebouncedSearch(q);
@@ -105,6 +106,10 @@ function AllProductsCatalogContent() {
     }
     if (c !== null) {
       setSelectedCategory(c);
+      setCurrentPage(1);
+    }
+    if (b !== null) {
+      setSelectedBrand(b);
       setCurrentPage(1);
     }
   }, [searchParams]);
@@ -318,7 +323,7 @@ function AllProductsCatalogContent() {
   const catalogJsonLd = useMemo(
     () =>
       buildCatalogJsonLd({
-        title: 'كتالوج جميع المنتجات والأجهزة التقنية | ترندلاين TrendLine',
+        title: 'كتالوج جميع المنتجات وأجهزة تكنولوجيا المعلومات | ترندلاين Trendline',
         description: SEO_BRAND.shortDescriptionAr,
         path: '/products',
         items: products,

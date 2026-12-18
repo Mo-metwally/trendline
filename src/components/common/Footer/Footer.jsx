@@ -280,7 +280,7 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
         toast?.success?.(
           isRtl
             ? 'تم استلام رسالتك بنجاح! سيتواصل معك فريق ترندلاين في أقرب وقت.'
-            : 'Your message has been sent! TrendLine team will contact you shortly.',
+            : 'Your message has been sent! Trendline team will contact you shortly.',
           isRtl ? 'تم الإرسال بنجاح' : 'Message Sent'
         );
       } else {
@@ -472,7 +472,7 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
                       <p>
                         {isRtl
                           ? 'شكراً لتواصلك مع ترندلاين. سيقوم فريق خدمة العملاء بالرد عليك في أقرب وقت عبر الهاتف أو البريد الإلكتروني.'
-                          : 'Thank you for contacting TrendLine. Our support team will get back to you shortly.'}
+                          : 'Thank you for contacting Trendline. Our support team will get back to you shortly.'}
                       </p>
                       <button
                         type="button"
@@ -691,7 +691,7 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
               <Link href={formatLangHref('/', lang)} className="footer-logo-link">
                 <Image
                   src="/assets/logo.png"
-                  alt="TrendLine eg"
+                  alt="Trendline"
                   width={176}
                   height={50}
                   className="footer-logo-img"
@@ -701,8 +701,8 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
 
               {/* <p className="brand-summary">
                 {isRtl
-                  ? 'ترندلاين (TrendLine eg) — وجهتك الموثوقة لأجهزة الكمبيوتر، الشبكات، أنظمة المراقبة، وحلول التيار المنخفض والهاردوير الأصلي بضمان رسمي وتوصيل سريع لكافة محافظات مصر.'
-                  : 'TrendLine eg — Your trusted partner for authentic computers, networking gear, security systems, low-current solutions, and enterprise hardware across Egypt.'}
+                  ? 'ترندلاين سيستمز هي وجهتك الإلكترونية المعتمدة والموثوقة في مصر لأجهزة تكنولوجيا المعلومات، حيث تضم علامات تجارية رائدة تشمل Hikvision وDahua وUniview وUniarch وWIZnet وBosch وHoneywell وPanduit وPremiumline وD-Link وCisco وRuijie وTP-Link وLegrand، بالإضافة إلى حلول الألياف الضوئية.'
+                  : "Trendline Systems is Egypt's authorized and trusted online destination for IT devices, with brands including Hikvision, Dahua, Uniview, Uniarch, WIZnet, Bosch, Honeywell, Panduit, Premiumline, D-Link, Cisco, Ruijie, TP-Link, and Legrand, as well as fiber optics solutions."}
               </p> */}
 
               <div className="brand-about-pillars">
@@ -831,7 +831,7 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
                 </li>
                 <li>
                   <Link href={formatLangHref('/about', lang)}>
-                    {isRtl ? 'من نحن — عن ترندلاين' : 'About TrendLine'}
+                    {isRtl ? 'من نحن — عن ترندلاين' : 'About Trendline'}
                   </Link>
                 </li>
                 <li>
@@ -973,7 +973,7 @@ export default function Footer({ lang = 'ar', showContactTrust = true }) {
           <div className="footer-legal-bottom">
             <p className="copyright-txt" suppressHydrationWarning>
               {`© 2019 - ${currentYear} `}
-              <strong>Trendline Systems eg</strong>.{' '}
+              <strong>Trendline</strong>.{' '}
               {isRtl ? 'جميع الحقوق محفوظة.' : 'All rights reserved.'}
             </p>
 

@@ -168,7 +168,7 @@ export function BrandLogoFallback() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/assets/logo.png" alt="" aria-hidden="true" className="tl-logo-layer tl-logo-mono" />
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/assets/logo.png" alt="TrendLine eg" className="tl-logo-layer tl-logo-color" />
+        <img src="/assets/logo.png" alt="Trendline" className="tl-logo-layer tl-logo-color" />
       </div>
     </div>
   );
@@ -555,7 +555,7 @@ export default function GlobalBrandLoader() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/assets/logo.png"
-            alt="TrendLine eg"
+            alt="Trendline"
             className="tl-logo-layer tl-logo-color"
           />
         </div>

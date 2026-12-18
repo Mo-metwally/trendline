@@ -703,10 +703,10 @@ export default function Navbar({ lang = 'ar', onToggleLang }) {
       <div className="navbar-upper-bar" suppressHydrationWarning>
         {/* Brand Logo Area */}
         <div className="nav-brand-area">
-          <Link href={formatLangHref('/', currentLang)} className="brand-logo-link" aria-label="TrendLine Home">
+          <Link href={formatLangHref('/', currentLang)} className="brand-logo-link" aria-label="Trendline Home">
             <Image
               src="/assets/logo.png"
-              alt="TrendLine"
+              alt="Trendline"
               width={180}
               height={50}
               priority

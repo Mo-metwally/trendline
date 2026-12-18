@@ -7,6 +7,9 @@ import Navbar from '@/src/components/common/Navbar/Navbar';
 import HeroSlider from '@/src/components/homeComponents/HeroSlider/HeroSlider';
 import ImageSlider from '@/src/components/homeComponents/ImageSlider/ImageSlider';
 import CategoryGrid from '@/src/components/homeComponents/CategoryGrid/CategoryGrid';
+import BrandsCarousel, {
+  DEFAULT_BRANDS_CAROUSEL_CONFIG,
+} from '@/src/components/homeComponents/BrandsCarousel/BrandsCarousel';
 import ProductSlider from '@/src/components/homeComponents/ProductSlider/ProductSlider';
 import ServicesSlider from '@/src/components/homeComponents/ServicesSlider/ServicesSlider';
 import Footer from '@/src/components/common/Footer/Footer';
@@ -33,6 +36,7 @@ function HomeContent() {
       show_overlay_text: true,
     },
   });
+  const [brandsCarouselConfig, setBrandsCarouselConfig] = useState(DEFAULT_BRANDS_CAROUSEL_CONFIG);
 
   useEffect(() => {
     let isMounted = true;
@@ -68,6 +72,21 @@ function HomeContent() {
               order: json.data.slider_order || 'image_first',
               imageConfig: imgConfig,
             });
+
+            if (json.data.brands_carousel_config) {
+              try {
+                const parsedBrandsCfg =
+                  typeof json.data.brands_carousel_config === 'string'
+                    ? JSON.parse(json.data.brands_carousel_config)
+                    : json.data.brands_carousel_config;
+                setBrandsCarouselConfig({
+                  ...DEFAULT_BRANDS_CAROUSEL_CONFIG,
+                  ...parsedBrandsCfg,
+                });
+              } catch (e) {
+                console.warn('Failed to parse brands_carousel_config:', e);
+              }
+            }
           }
         }
       } catch (err) {
@@ -145,6 +164,8 @@ function HomeContent() {
           </div>
         )}
 
+
+
         {/* Section 2: Shop by Category (with 4 Latest Products per Category) */}
         <CategoryGrid lang={lang} />
 
@@ -156,6 +177,9 @@ function HomeContent() {
 
         {/* Section 5: Services Slider (سلايدر الخدمات الهندسية والتقنية فوق سكشن الكونتاكت) */}
         <ServicesSlider lang={lang} />
+
+        {/* Authorized Brands Showcase Carousel (controlled from /admin/brands) */}
+        <BrandsCarousel lang={lang} config={brandsCarouselConfig} />
       </main>
 
       {/* Advanced Liquid Glass Contact & Storefront Footer */}

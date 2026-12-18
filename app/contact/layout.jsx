@@ -2,7 +2,7 @@ import { SEO_BRAND, buildPageMetadata } from '@/src/utils/seoConfig';
 
 export const metadata = buildPageMetadata({
   title: 'اتصل بنا — فروع مول البستان وشارع التحرير والدعم الفني والمبيعات',
-  description: `تواصل مع فريق ترندلاين (TrendLine) للاستشارات الهندسية وطلبات الشراء وعروض الأسعار. الهاتف: ${SEO_BRAND.displayPhone} — البريد: ${SEO_BRAND.email} — الفروع: ${SEO_BRAND.streetAddressAr} | ${SEO_BRAND.secondStreetAddressAr}.`,
+  description: `تواصل مع فريق ترندلاين (Trendline) للاستشارات الهندسية وطلبات الشراء وعروض الأسعار. الهاتف: ${SEO_BRAND.displayPhone} — البريد: ${SEO_BRAND.email} — الفروع: ${SEO_BRAND.streetAddressAr} | ${SEO_BRAND.secondStreetAddressAr}.`,
   path: '/contact',
   keywords: [
     'اتصل بترندلاين',
@@ -18,7 +18,7 @@ export const metadata = buildPageMetadata({
 const CONTACT_JSON_LD = JSON.stringify({
   '@context': 'https://schema.org',
   '@type': 'ContactPage',
-  name: 'اتصل بنا | ترندلاين لتكامل الأنظمة (TrendLine)',
+  name: 'اتصل بنا | ترندلاين (Trendline)',
   url: `${SEO_BRAND.siteUrl}/contact`,
   mainEntity: { '@id': `${SEO_BRAND.siteUrl}/#organization` },
 });

@@ -239,7 +239,7 @@ function DealsPageContent() {
   const dealsJsonLd = useMemo(
     () =>
       buildCatalogJsonLd({
-        title: 'العروض والخصومات وباقات التوفير | ترندلاين TrendLine',
+        title: 'العروض والخصومات وباقات التوفير | ترندلاين Trendline',
         description: SEO_BRAND.shortDescriptionAr,
         path: '/deals',
         items: saleProducts,

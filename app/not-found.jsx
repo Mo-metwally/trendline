@@ -57,10 +57,10 @@ export default function NotFoundPage() {
     <div className="nf-page-wrapper" dir={isRtl ? 'rtl' : 'ltr'}>
       {/* 1. Top Brand Logo */}
       <header className="nf-top-header">
-        <Link href="/" className="nf-logo-link" aria-label="TrendLine eg Home">
+        <Link href="/" className="nf-logo-link" aria-label="Trendline Home">
           <Image
             src="/assets/logo.png"
-            alt="TrendLine eg"
+            alt="Trendline"
             width={165}
             height={42}
             priority
@@ -111,7 +111,7 @@ export default function NotFoundPage() {
           <div className="nf-car-head">
             <div className="nf-car-title-col">
               <h2>
-                {isRtl ? 'منتجات قد تهمك في ترندلاين' : 'Recommended Products at TrendLine'}
+                {isRtl ? 'منتجات قد تهمك في ترندلاين' : 'Recommended Products at Trendline'}
               </h2>
               <p>
                 {isRtl

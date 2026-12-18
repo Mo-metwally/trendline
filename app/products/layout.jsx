@@ -2,7 +2,7 @@ import { SEO_BRAND, buildPageMetadata } from '@/src/utils/seoConfig';
 import { fetchSeoApiCached } from '@/src/utils/seoServer';
 
 const ALL_PRODUCTS_FALLBACK_DESC =
-  'تصفح كتالوج جميع منتجات ترندلاين (TrendLine eg) الأصلية بضمان رسمي في مصر: أنظمة مراقبة الفيديو عالية الدقة، التحكم في الدخول، الإنذار بالحريق، الخوادم وتخزين NAS، الجدران النارية، اللابتوب وأجهزة ومكونات الكمبيوتر، الشاشات التفاعلية، الألياف الضوئية وكابلات UTP، وحلول WiMax وUbiquiti.';
+  'ترندلاين سيستمز هي وجهتك الإلكترونية المعتمدة والموثوقة في مصر لأجهزة تكنولوجيا المعلومات، حيث تضم علامات تجارية رائدة تشمل Hikvision وDahua وUniview وUniarch وWIZnet وBosch وHoneywell وPanduit وPremiumline وD-Link وCisco وRuijie وTP-Link وLegrand، بالإضافة إلى حلول الألياف الضوئية.';
 
 export async function generateMetadata() {
   const prodJson = await fetchSeoApiCached('/api/v1/catalog/products?limit=12');
@@ -20,7 +20,7 @@ export async function generateMetadata() {
       : ALL_PRODUCTS_FALLBACK_DESC;
 
   return buildPageMetadata({
-    title: 'كتالوج جميع المنتجات والأجهزة التقنية وحلول التيار المنخفض',
+    title: 'كتالوج جميع المنتجات وأجهزة تكنولوجيا المعلومات المعتمدة',
     description: dynamicDesc,
     path: '/products',
     ogImage: firstImg,

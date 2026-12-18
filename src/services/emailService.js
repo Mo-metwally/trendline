@@ -128,7 +128,7 @@ const STATUS_EMAIL_THEMES = {
     subjectPrefix: 'تم تسليم طلبك بنجاح — فاتورتك النهائية',
     headline: 'تم توصيل وتسليم طلبك بنجاح!',
     intro:
-      'سعداء بخدمتك في ترندلاين (TrendLine eg)! مرفق أدناه إيصال الاستلام النهائي بتفاصيل المنتجات ومصاريف الشحن للاحتفاظ به كمرجع للضمان.',
+      'سعداء بخدمتك في ترندلاين (Trendline)! مرفق أدناه إيصال الاستلام النهائي بتفاصيل المنتجات ومصاريف الشحن للاحتفاظ به كمرجع للضمان.',
     stepIndex: 4,
   },
   cancelled: {
@@ -265,7 +265,7 @@ function buildOrderReceiptEmailHtml(order, items = [], statusKey = 'new', extraI
     <head>
       <meta charset="UTF-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-      <title>TrendLine eg - #${orderCode}</title>
+      <title>Trendline - #${orderCode}</title>
     </head>
     <body style="margin: 0; padding: 0; background-color: #f1f5f9; font-family: 'Segoe UI', Tahoma, Arial, sans-serif; direction: rtl; color: #0f172a;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #f1f5f9; padding: 28px 12px;">
@@ -279,8 +279,8 @@ function buildOrderReceiptEmailHtml(order, items = [], statusKey = 'new', extraI
                   <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
                     <tr>
                       <td>
-                        <div style="font-size: 22px; font-weight: 900; color: #ffffff; letter-spacing: 0.3px;">TrendLine eg</div>
-                        <div style="font-size: 12px; color: #93c5fd; margin-top: 3px;">ترندلاين لتكامل الأنظمة وحلول التيار المنخفض</div>
+                        <div style="font-size: 22px; font-weight: 900; color: #ffffff; letter-spacing: 0.3px;">Trendline</div>
+                        <div style="font-size: 12px; color: #93c5fd; margin-top: 3px;">أول وأفضل متجر إلكتروني معتمد لأجهزة تكنولوجيا المعلومات في مصر</div>
                       </td>
                       <td align="left" style="vertical-align: middle;">
                         <span style="display: inline-block; background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.28); color: #ffffff; padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 800; font-family: monospace;">
@@ -430,9 +430,9 @@ function buildOrderReceiptEmailHtml(order, items = [], statusKey = 'new', extraI
               <!-- Footer -->
               <tr>
                 <td style="background-color: #061228; padding: 20px 28px; text-align: center; color: #94a3b8; font-size: 12px; line-height: 1.6;">
-                  <div style="color: #ffffff; font-weight: 700; margin-bottom: 4px;">TrendLine eg — ترندلاين</div>
+                  <div style="color: #ffffff; font-weight: 700; margin-bottom: 4px;">Trendline — ترندلاين</div>
                   <div>كود الطلب المرجعي: <strong style="color: #93c5fd;">#${orderCode}</strong></div>
-                  <div style="margin-top: 6px; color: #64748b;">&copy; ${new Date().getFullYear()} Trendline Systems eg. جميع الحقوق محفوظة.</div>
+                  <div style="margin-top: 6px; color: #64748b;">&copy; ${new Date().getFullYear()} Trendline. جميع الحقوق محفوظة.</div>
                 </td>
               </tr>
             </table>
@@ -451,14 +451,14 @@ class EmailService {
   static async sendOtpEmail(toEmail, otpCode, adminName = 'Admin') {
     const senderEmail = getSenderEmail();
     const mailOptions = {
-      from: `"TrendLine eg Security" <${senderEmail}>`,
+      from: `"Trendline Security" <${senderEmail}>`,
       to: toEmail,
-      subject: 'رمز التحقق لاستعادة كلمة المرور - ترندلاين | TrendLine eg OTP',
+      subject: 'رمز التحقق لاستعادة كلمة المرور - ترندلاين | Trendline OTP',
       html: `
         <div dir="rtl" style="font-family: Arial, sans-serif; background-color: #f7f9fc; padding: 30px; color: #222;">
           <div style="max-width: 550px; margin: auto; background: #ffffff; border-radius: 12px; padding: 25px; box-shadow: 0 4px 15px rgba(0,0,0,0.06); border-top: 5px solid #0057C2;">
             <h2 style="color: #0057C2; margin-top: 0;">مرحباً ${escapeHtml(adminName)}،</h2>
-            <p style="font-size: 15px; line-height: 1.6;">تلقينا طلباً لإعادة تعيين كلمة المرور الخاصة بحسابك في لوحة تحكم <strong>TrendLine eg</strong>.</p>
+            <p style="font-size: 15px; line-height: 1.6;">تلقينا طلباً لإعادة تعيين كلمة المرور الخاصة بحسابك في لوحة تحكم <strong>Trendline</strong>.</p>
             <p style="font-size: 14px; color: #555;">استخدم الرمز التالي لإتمام عملية التعيين (صالح لمدة 10 دقائق):</p>
             <div style="text-align: center; margin: 30px 0;">
               <span style="display: inline-block; font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #0057C2; background-color: #DFE3EE; padding: 12px 28px; border-radius: 8px;">
@@ -467,7 +467,7 @@ class EmailService {
             </div>
             <p style="font-size: 13px; color: #777;">إذا لم تقم بطلب إعادة التعيين، يُرجى تجاهل هذا البريد الإلكتروني أو إبلاغ مسؤول الأمان فوراً.</p>
             <hr style="border: 0; border-top: 1px solid #eee; margin: 25px 0;" />
-            <p style="font-size: 12px; color: #999; text-align: center;">TrendLine eg &copy; 2026. All rights reserved.</p>
+            <p style="font-size: 12px; color: #999; text-align: center;">Trendline &copy; 2026. All rights reserved.</p>
           </div>
         </div>
       `,
@@ -492,9 +492,9 @@ class EmailService {
     const html = buildOrderReceiptEmailHtml(order, items, 'new');
 
     return sendMailWithFallback({
-      from: `"TrendLine eg | ترندلاين" <${senderEmail}>`,
+      from: `"Trendline | ترندلاين" <${senderEmail}>`,
       to: toEmail,
-      subject: `تم استلام طلبك بنجاح #${orderCode} — فاتورة الطلب | TrendLine eg`,
+      subject: `تم استلام طلبك بنجاح #${orderCode} — فاتورة الطلب | Trendline`,
       html,
     });
   }
@@ -512,9 +512,9 @@ class EmailService {
     const html = buildOrderReceiptEmailHtml(order, items, newStatus, extraInfo);
 
     return sendMailWithFallback({
-      from: `"TrendLine eg | ترندلاين" <${senderEmail}>`,
+      from: `"Trendline | ترندلاين" <${senderEmail}>`,
       to: toEmail,
-      subject: `${theme.subjectPrefix} #${orderCode} | TrendLine eg`,
+      subject: `${theme.subjectPrefix} #${orderCode} | Trendline`,
       html,
     });
   }
@@ -592,7 +592,7 @@ class EmailService {
       <div dir="rtl" style="font-family: 'Segoe UI', Tahoma, Arial, sans-serif; background-color: #f4f7fb; padding: 28px 14px; color: #0f172a;">
         <div style="max-width: 600px; margin: auto; background: #ffffff; border-radius: 16px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);">
           <div style="background: linear-gradient(135deg, #0057C2 0%, #00367a 100%); padding: 22px 26px; color: #ffffff;">
-            <div style="font-size: 20px; font-weight: 900;">TrendLine eg | ترندلاين</div>
+            <div style="font-size: 20px; font-weight: 900;">Trendline | ترندلاين</div>
             <div style="font-size: 12px; color: #dbeafe; margin-top: 4px;">تحديث حالة طلب الاسترجاع (${rmaCode})</div>
           </div>
           <div style="padding: 24px 26px;">
@@ -612,7 +612,7 @@ class EmailService {
 
             <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 22px 0;" />
             <p style="margin: 0; font-size: 12px; color: #64748b; text-align: center;">
-              TrendLine eg &copy; 2026 — لأي استفسار تواصل معنا على واتساب: 201281717577+
+              Trendline &copy; 2026 — لأي استفسار تواصل معنا على واتساب: 201281717577+
             </p>
           </div>
         </div>
@@ -620,9 +620,9 @@ class EmailService {
     `;
 
     return sendMailWithFallback({
-      from: `"TrendLine eg | ترندلاين" <${senderEmail}>`,
+      from: `"Trendline | ترندلاين" <${senderEmail}>`,
       to: toEmail,
-      subject: `${meta.subject} (${rmaCode}) — طلب #${orderCode} | TrendLine eg`,
+      subject: `${meta.subject} (${rmaCode}) — طلب #${orderCode} | Trendline`,
       html,
     });
   }
